@@ -1,0 +1,12 @@
+{
+  "name": "adcast-drive-staging",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": { "DRIVE_ORIGIN": "https://adcast-drive-staging.isdbali819.workers.dev" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "adcast-drive-staging", "database_id": "<staging-d1-id>", "migrations_dir": "../migrations" }
+  ]
+}

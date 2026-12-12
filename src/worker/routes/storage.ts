@@ -33,6 +33,7 @@ app.get('/', async (c) => {
 
 app.post('/connect', async (c) => {
   const { userId, sessionId } = c.get('auth')
+  const { accountId } = await readBody(c, z.object({ accountId: z.string().length(16).optional() }))
   const state = newToken()
   const hash = await sha256(state)
   const verifier = newToken()
@@ -42,7 +43,7 @@ app.post('/connect', async (c) => {
   await db.prepare('DELETE FROM storage_oauth_states WHERE expires_at <= ?').bind(now).run()
   const inserted = await db.prepare(
     'INSERT INTO storage_oauth_states SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM storage_oauth_states WHERE operator_id=?) < 8',
-  ).bind(hash, userId, sessionId, await seal(key, 'state:' + hash, verifier), now + 600000, userId).run()
+  ).bind(hash, userId, sessionId, await seal(key, 'state:' + hash, JSON.stringify({ verifier, accountId })), now + 600000, userId).run()
   if (!inserted.meta.changes) throw fail(429, 'Terlalu banyak permintaan. Coba lagi dalam 10 menit.')
   const params = new URLSearchParams({
     client_id: c.env.DRIVE_CLIENT_ID!, redirect_uri: c.env.DRIVE_ORIGIN + callback, scope, state,
@@ -63,12 +64,18 @@ app.get('/callback', async (c) => {
   if (!row || !code || c.req.query('error')) return c.redirect('/storage?drive=failed')
   try {
     const key = await driveKey(c.env.DRIVE_KEY!)
+    const { verifier, accountId } = JSON.parse(await unseal(key, 'state:' + hash, row.encrypted_verifier))
     const tokens = await exchange(c.env, {
       grant_type: 'authorization_code', code, redirect_uri: c.env.DRIVE_ORIGIN + callback,
-      code_verifier: await unseal(key, 'state:' + hash, row.encrypted_verifier),
+      code_verifier: verifier,
     })
     if (!tokens.refresh) return c.redirect('/storage?drive=failed')
     const q = await about(tokens.access)
+    if (accountId) {
+      const match = await db.prepare("SELECT id FROM storage_accounts WHERE id=? AND provider='gdrive' AND provider_subject=?")
+        .bind(accountId, q.subject).first()
+      if (!match) return c.redirect('/storage?drive=mismatch')
+    }
     const encrypted = await seal(key, 'drive:' + q.subject, tokens.refresh)
     const now = Date.now()
     await db.prepare(`INSERT INTO storage_accounts

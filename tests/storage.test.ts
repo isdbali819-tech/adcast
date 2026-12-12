@@ -45,8 +45,8 @@ function request(path: string, token = 'one', body?: object, source = origin) {
 }
 
 let lastChallenge: string | null
-async function start() {
-  const { url } = await (await request('/connect', 'one', {})).json() as { url: string }
+async function start(accountId?: string) {
+  const { url } = await (await request('/connect', 'one', { accountId })).json() as { url: string }
   const params = new URL(url).searchParams
   lastChallenge = params.get('code_challenge')
   expect(params.get('scope')).toBe('https://www.googleapis.com/auth/drive.file')
@@ -136,4 +136,14 @@ it('verifies PKCE, rejects replay and keeps the last quota on a transient error'
   google.mockResolvedValueOnce(Response.json({}, { status: 503 }))
   expect((await request('/' + id + '/sync', 'one', {})).status).toBe(409)
   expect(db.prepare('SELECT * FROM storage_accounts').get()).toMatchObject({ status: 'active', quota_used_bytes: 7 })
+})
+
+it('does not link a different Google identity during reconnect', async () => {
+  await link('expected')
+  const account = db.prepare('SELECT * FROM storage_accounts').get()!
+  const url = await start(String(account.id))
+  google.mockResolvedValueOnce(Response.json({ access_token: 'a', refresh_token: 'r' }))
+    .mockResolvedValueOnce(Response.json({ user: { permissionId: 'other' }, storageQuota: { usage: '7' } }))
+  expect((await request(url)).headers.get('location')).toBe('/storage?drive=mismatch')
+  expect(db.prepare('SELECT * FROM storage_accounts').all()).toEqual([account])
 })

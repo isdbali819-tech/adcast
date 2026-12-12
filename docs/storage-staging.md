@@ -26,3 +26,7 @@ Fitur mati secara default. Akun Drive dikelola operator platform. Upload dan pla
 - Uji sesi kedua, tenant berbeda, penolakan consent dan pengulangan callback. Pastikan API tidak mengirim token atau ID internal Google. Tinjau audit dan kebijakan retensi log.
 - Uji regresi upload dan playback R2 di staging. Tinjauan keamanan dan persetujuan operator diperlukan sebelum rollout.
 - Untuk menonaktifkan akses hapus DRIVE_OPERATOR. Cabut izin Google secara terpisah. Jangan mengganti DRIVE_KEY tanpa enkripsi ulang atau rencana otorisasi ulang seluruh akun.
+
+## Demo antarmuka terisolasi
+
+Jalankan `pnpm exec vite build --config demo/vite.config.ts` lalu `node demo/worker.mjs` dari root repo. Modul demo/dist/worker.mjs hanya melayani HTML, CSS dan JavaScript statis. Gunakan Worker demo terpisah tanpa binding, secret, cron atau rute produksi. Komponen StoragePanel dipakai bersama aplikasi utama. Data fiktif berada di memori tab dan direset saat reload. Tombol hubungkan dan sinkronisasi menyimulasikan hasil tanpa login Google. Demo ini tidak memvalidasi OAuth, D1 atau R2.

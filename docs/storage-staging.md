@@ -30,3 +30,9 @@ Fitur mati secara default. Akun Drive dikelola operator platform. Upload dan pla
 ## Demo antarmuka terisolasi
 
 Jalankan `pnpm exec vite build --config demo/vite.config.ts` lalu `node demo/worker.mjs` dari root repo. Modul demo/dist/worker.mjs hanya melayani HTML, CSS dan JavaScript statis. Gunakan Worker demo terpisah tanpa binding, secret, cron atau rute produksi. Komponen StoragePanel dipakai bersama aplikasi utama. Data fiktif berada di memori tab dan direset saat reload. Tombol hubungkan dan sinkronisasi menyimulasikan hasil tanpa login Google. Demo ini tidak memvalidasi OAuth, D1 atau R2.
+
+## API staging khusus OAuth
+
+Worker di staging/worker.ts hanya mencakup login, verifikasi 2FA, sesi dan API Storage Manager. Worker ini terpisah dari demo UI dan tidak memerlukan R2 atau HUB. Pendaftaran, upload dan billing tidak tersedia. Jangan gunakan kredensial produksi. Gunakan operator uji yang sudah diprovisikan dengan 2FA di D1 uji.
+
+Salin staging/wrangler.example.jsonc ke staging/wrangler.jsonc yang diabaikan Git. Isi ID D1 uji dan origin HTTPS staging. Jalankan migrasi pada DB staging saja. Pastikan hasil dry run dengan `pnpm exec wrangler deploy --config staging/wrangler.jsonc --dry-run` hanya mencantumkan DB staging dan DRIVE_ORIGIN sebelum memasang secret uji. Endpoint GET /health memeriksa akses ke kedua tabel tanpa mengembalikan data pengguna. Tanpa konfigurasi lengkap API mengembalikan 503. Setelah dikonfigurasi, akses tanpa sesi ke /api/storage harus mengembalikan 401. Callback kembali ke /storage yang pada Worker khusus API mengarahkan ke daftar JSON akun terautentikasi. Dashboard dan uji regresi media memerlukan staging aplikasi lengkap.

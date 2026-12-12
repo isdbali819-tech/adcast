@@ -1,3 +1,4 @@
+import { controls, manage } from './controls'
 import type { Ctx } from '../src/worker/env'
 import { loadSession } from '../src/worker/session'
 import { newToken } from '../src/worker/lib/crypto'
@@ -34,7 +35,7 @@ export async function panel(c: Ctx) {
   return c.html(`<!doctype html><html lang=id><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>AdCast · Video</title>
 <style nonce="${nonce}">
 *{box-sizing:border-box}body{background:#f0f5f4;color:#132e34;font:16px/1.48 system-ui;margin:0}main{max-width:900px;margin:auto;padding:5vw 18px}header,article,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}b{letter-spacing:.14em;color:#00695f;font-size:13px}section{background:white;border-radius:20px;padding:clamp(16px,4vw,32px);margin:18px 0;border:1px solid #d8e7e3}h1,h2{margin:0 0 12px;line-height:1.2}h2{font-size:21px}button,select,input{font:inherit;max-width:100%;border-radius:10px;padding:12px;border:1px solid #bed7d1;color:#005b54;background:white}button{cursor:pointer;font-weight:600}button.primary{background:#00665c;color:white;border-color:#00665c}button:disabled{opacity:.45}small,p{color:#425e62}small{display:block;margin:6px 0}article{border-top:1px solid #dfebe8;padding:14px 0}article div{flex:1;min-width:145px;overflow-wrap:anywhere}progress,video{width:100%;accent-color:#007267}video{max-height:54vh;background:#10272a;border-radius:12px}@media(max-width:520px){.line>*{width:100%}}.danger{color:#a63327}#msg{font-weight:600;overflow-wrap:anywhere}input{width:100%;padding:18px;border-style:dashed;margin-bottom:12px}
-</style><main><header><b>ADCAST &nbsp; / &nbsp; STAGING</b>${signed ? '<button id="logout">Keluar</button>' : ''}</header>
+#studio input,#studio select{margin:6px 0;min-width:0}#studio hr{border:none;border-top:1px solid #dfebe8;margin:22px 0}#studio a{color:#00665c}#studio small{overflow-wrap:anywhere}#studio p[role]{color:#00665c;font-weight:600}</style><main><header><b>ADCAST &nbsp; / &nbsp; STAGING</b>${signed ? '<button id="logout">Keluar</button>' : ''}</header>
 <p role=status id=msg>${messages.get(c.req.query('login') || c.req.query('drive') || '') || ''}</p>
 ${
   signed
@@ -42,10 +43,10 @@ ${
 <input id=file type=file accept="video/mp4,video/webm" aria-label="Pilih video"><div class=line><select id=mode aria-label="Penyimpanan"><option value=auto>Otomatis · Drive lalu R2</option><option value=drive>Google Drive</option><option value=r2>Cloudflare R2</option></select><button id=start class=primary>Unggah</button><button hidden id=pause>Jeda</button></div>
 <progress hidden id=bar max=100></progress><small id=state role=status>Unggahan terputus bisa dilanjutkan dengan memilih file yang sama dalam 24 jam.</small></section>
 <section><h2>Video uji</h2><video id=player controls playsinline hidden></video><div id=videos></div></section>
-<section><h2>Penyimpanan</h2><div id=accounts></div><button id=connect>Hubungkan Google Drive</button></section>`
+${controls}<section><h2>Penyimpanan</h2><div id=accounts></div><button id=connect>Hubungkan Google Drive</button></section>`
     : '<section><h1>Google Drive</h1><p>Masuk dengan akun Google admin AdCast untuk mengelola video dan penyimpanan.</p><form action="/operator" method=post><button class=primary>Masuk dengan Google</button></form></section>'
 }
-</main>${signed ? '<script nonce="' + nonce + '">' + client + '</script>' : ''}</html>`)
+</main>${signed ? '<script nonce="' + nonce + '">' + client + '\n' + manage + '</script>' : ''}</html>`)
 }
 
 const client = String.raw`
@@ -72,12 +73,14 @@ function row(id,title,sub){
 function amount(b){return (b/1048576).toLocaleString('id-ID',{maximumFractionDigits:2})+' MiB'}
 async function list(){
  const videos=await call(api)
+ libraryChanged(videos)
  el('videos').textContent=videos.length?'':'Belum ada video.'
  for(const v of videos){
  const path=api+'/'+v.id, ready=v.status==='ready'
  const box=row('videos',v.name,v.provider+' · '+amount(v.size)+' · '+(ready?'Siap':v.status==='deleting'?'Menunggu penghapusan':Math.floor(100*v.offset/v.size)+'%'))
  if(ready)action(box,'Putar',()=>{player.hidden=false;player.src=path+'/play';player.scrollIntoView({block:'center'});return player.play()},'primary')
  else if(v.status==='pending')action(box,'Lanjutkan',()=>upload(v))
+ if(ready)action(box,'+ Playlist',()=>{addVideo(v.id);el('studio').scrollIntoView()})
  action(box,'Hapus',async()=>{if(!confirm('Hapus video uji ini dari '+v.provider+'?'))return
  if(player.src.endsWith(path+'/play')){player.pause();player.removeAttribute('src');player.load();player.hidden=true}
  await call(path,'DELETE');await list()},'danger')

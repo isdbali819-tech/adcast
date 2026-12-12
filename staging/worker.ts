@@ -1,4 +1,6 @@
 // Operator-only staging. No production bindings.
+import { manager, screen } from './screens'
+import { tvPage } from './tv'
 import { registerOperator } from './operator'
 import { panel } from './panel'
 import videos from './videos'
@@ -50,6 +52,9 @@ app.use('/api/*', csrf())
 app.route('/api/auth', auth)
 registerOperator(app)
 app.route('/api/videos', videos)
+app.route('/api/studio', manager)
+app.route('/api/screen', screen)
+app.get('/tv', tvPage)
 app.route('/api/storage', storage)
 app.get('/storage', panel)
 app.get('/', panel)

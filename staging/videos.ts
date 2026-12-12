@@ -328,9 +328,10 @@ export function interval(range: string | undefined, size: number) {
   const end = m[1] && m[2] ? Math.min(size - 1, Number(m[2])) : size - 1
   return start > end || start >= size ? null : { start, end }
 }
-app.get('/:id/play', async (c) => {
+app.get('/:id/play', (c) => streamVideo(c, c.get('auth').tenantId, c.req.param('id')))
+export async function streamVideo(c: Ctx, tenant: string, id: string) {
   const r = await c.env.DB.prepare("SELECT * FROM stage_videos WHERE tenant=? AND id=? AND status='ready'")
-    .bind(c.get('auth').tenantId, c.req.param('id'))
+    .bind(tenant, id)
     .first<Row>()
   if (!r) throw fail(404, 'Video tidak tersedia.')
   const range = c.req.header('Range'),
@@ -369,5 +370,5 @@ app.get('/:id/play', async (c) => {
     }
   }
   return new Response(body, { status: range ? 206 : 200, headers })
-})
+}
 export default app

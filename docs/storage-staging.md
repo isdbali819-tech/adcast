@@ -43,3 +43,18 @@ Panduan berikut berlaku untuk staging/worker.ts. Aplikasi produksi masih menggun
 - Setiap MP4/WebM maksimal 500 MiB. Pemeriksaan server mencakup ukuran, MIME dan penanda format awal. Belum ada transkode atau validasi codec menyeluruh. Mode otomatis memakai kuota Drive terakhir dan prioritas akun. Sinkronkan kuota setelah penghapusan atau perubahan eksternal. Bila Drive tidak tersedia sebelum data dikirim, otomatis dapat beralih ke R2. Periksa nama penyedia pada hasil unggahan.
 - Transfer memakai potongan 8 MiB. Jeda selesai setelah potongan aktif dikirim. Untuk melanjutkan, pilih ulang file yang sama. Klien mencocokkan sidik jari isi dan meminta posisi dari server. Hindari memulai unggahan baru untuk file yang sama. Saat dashboard dibuka, operator memicu pembersihan paling banyak empat unggahan belum selesai yang tidak aktif selama 24 jam. Tidak ada cron. Sesi Drive yang belum menjadi file dapat kedaluwarsa di sisi penyedia. Penghapusan dari dashboard menargetkan hanya file uji yang dipilih.
 - Uji satu MP4 kecil di mode Google Drive dan satu di R2. Pastikan label penyedia sesuai, putar dan geser posisi, lalu hapus video uji. Ulangi dengan file lebih dari 8 MiB untuk jeda dan lanjut. Uji kondisi akun tidak tersedia, kuota, pemutusan jaringan dan perangkat nyata sebelum memperluas akses. Tes otomatis memakai simulasi API Google. Pemeriksaan /health hanya mencakup D1.
+
+## Phase 3 di Worker uji
+
+Jalankan staging/player.sql di D1 staging setelah staging/videos.sql. Pertahankan semua binding Phase 2. Rollback dapat menggunakan versi Worker Phase 2 tanpa menghapus tabel atau video.
+
+1. Buka /storage sebagai operator. Di bagian Video uji tekan + Playlist. Beri nama, tambahkan video lain bila perlu, atur urutan, lalu simpan.
+2. Buka /tv pada perangkat yang dituju. Masukkan kode delapan karakter di dashboard, beri nama layar, pilih playlist dan tekan Pasangkan. Kode berlaku 10 menit dan hanya bisa dipakai sekali. Cookie khusus layar berlaku untuk pemasangan hingga 30 hari. Jangan menampilkan kode di ruang publik selama pemasangan.
+3. Periksa urutan, putar ulang, suara dan layar penuh. Pemutaran dimulai tanpa suara mengikuti kebijakan browser. Gunakan tombol di layar untuk suara dan layar penuh. Di dashboard, ubah playlist lalu tekan Terapkan untuk mengganti tayangan. Pilih Hentikan tayangan atau Putuskan untuk mencabut akses.
+4. Uji video Drive dan R2 bersama. Periksa koneksi terputus saat video sudah tersimpan di cache. Periksa kembali setelah layar terhubung. Pindahkan layar ke playlist lain dan periksa bahwa file lama tidak bisa diambil melalui API layar.
+
+Batas staging adalah 50 playlist per tenant, 100 entri per playlist dan 20 layar aktif. Perubahan diperiksa setiap 20 detik. Layar hanya boleh meminta media siap yang masuk playlist saat ini. Token Google tetap di server. Untuk TV bersama, gunakan profil browser khusus dan bersihkan data situs setelah pengujian.
+
+Cache memakai Cache Storage lokal jika tersedia dengan anggaran 128 MiB untuk kumpulan file unik aktif. Video disimpan saat pertama diputar. File yang tidak muat diputar melalui jaringan. Tanpa jaringan, halaman yang tetap terbuka dapat memutar video yang sudah tersimpan selama maksimal 15 menit sejak konfirmasi terakhir. Membuka ulang halaman tetap memerlukan internet. Saat offline, pencabutan tidak langsung diketahui oleh TV. Penutupan browser dan penghapusan data lokal merupakan tanggung jawab operator perangkat.
+
+Uji Chromium lokal dengan dua konteks browser mencakup pemasangan, pemutaran MP4 dari R2 lokal, pengulangan offline dan penghapusan cache setelah pencabutan. Pengujian API memakai simulasi Drive. TV fisik, uji jaringan pada banyak perangkat, jadwal dan integrasi produksi masih perlu diverifikasi.

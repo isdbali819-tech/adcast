@@ -153,3 +153,85 @@ it('handles open, suffix and unsatisfiable ranges', () => {
   expect(interval('bytes=20-', 20)).toBeNull()
   expect(interval('bytes=0-3,8-10', 20)).toBeNull()
 })
+
+const tvRequest = (path: string, cookie = '', body?: unknown, method = body ? 'POST' : 'GET') =>
+  stage.request(
+    origin + '/api/' + path,
+    {
+      method,
+      headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    },
+    env,
+  )
+const admin = 'adcast_session=one'
+beforeEach(() => {
+  db.exec(readFileSync('staging/player.sql', 'utf8'))
+})
+async function startScreen() {
+  const res = await tvRequest('screen/start', '', {})
+  const cookie = res.headers.get('set-cookie')!.split(';')[0]
+  const { code } = (await (await tvRequest('screen', cookie)).json()) as { code: string }
+  expect(code).toHaveLength(8)
+  return { cookie, code }
+}
+async function readyVideo(tenant = 't') {
+  const r = await reserve(env, tenant, data)
+  db.prepare("UPDATE stage_videos SET status='ready',remote='private-id' WHERE id=?").run(r.id)
+  return r.id
+}
+it('rejects non-operators and excludes pending and foreign content', async () => {
+  expect((await tvRequest('studio')).status).toBe(401)
+  expect((await tvRequest('studio', 'adcast_session=cross')).status).toBe(404)
+  const foreign = await readyVideo('other'),
+    pending = await reserve(env, 't', data)
+  for (const v of [foreign, pending.id]) {
+    expect((await tvRequest('studio/lists', admin, { name: 'Invalid', items: [v] })).status).toBe(409)
+  }
+  expect((await tvRequest('screen/media/' + foreign, admin)).status).toBe(401)
+})
+it('expires pairing codes and prevents reuse of an old challenge', async () => {
+  const { cookie, code } = await startScreen()
+  db.exec('UPDATE stage_screens SET expires=0')
+  expect((await tvRequest('screen', cookie)).status).toBe(401)
+  const v = await readyVideo()
+  const { id } = (await (await tvRequest('studio/lists', admin, { name: 'Test', items: [v] })).json()) as {
+    id: string
+  }
+  expect((await tvRequest('studio/pair', admin, { name: 'TV', playlist: id, code })).status).toBe(409)
+})
+it('orders hybrid media, authorizes private ranges and enforces stop and revoke', async () => {
+  const a = await readyVideo(),
+    b = await readyVideo()
+  const { cookie, code } = await startScreen()
+  const { id } = (await (
+    await tvRequest('studio/lists', admin, { name: 'Lobby', items: [b, a, b] })
+  ).json()) as { id: string }
+  const pair = () => tvRequest('studio/pair', admin, { name: 'TV', playlist: id, code })
+  expect((await pair()).status).toBe(200)
+  expect((await pair()).status).toBe(409)
+  const feed = (await (await tvRequest('screen', cookie)).json()) as {
+    device: string
+    items: { id: string }[]
+  }
+  expect(feed.items.map((v) => v.id)).toEqual([b, a, b])
+  expect(JSON.stringify(feed)).not.toMatch(/private-id|token|account|remote/)
+  google
+    .mockResolvedValueOnce(Response.json({ access_token: 'mock' }))
+    .mockResolvedValueOnce(
+      new Response('abc', { status: 206, headers: { 'Content-Range': 'bytes 1-3/' + data.size } }),
+    )
+  const request = () =>
+    stage.request(origin + '/api/screen/media/' + a, { headers: { Cookie: cookie, Range: 'bytes=1-3' } }, env)
+  const partial = await request()
+  expect(partial.status).toBe(206)
+  expect(await partial.text()).toBe('abc')
+  await tvRequest('studio/lists', admin, { name: 'Lobby', id, items: [b] })
+  expect((await request()).status).toBe(404)
+  const screen = 'studio/screens/' + feed.device
+  await tvRequest(screen, admin, { playlist: null })
+  expect(await (await tvRequest('screen', cookie)).json()).toMatchObject({ items: [] })
+  await tvRequest(screen, admin, undefined, 'DELETE')
+  expect((await tvRequest('screen', cookie)).status).toBe(401)
+  expect((await request()).status).toBe(401)
+})

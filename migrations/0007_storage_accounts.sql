@@ -10,6 +10,8 @@ CREATE TABLE storage_accounts (
   quota_limit_bytes INTEGER CHECK (quota_limit_bytes IS NULL OR quota_limit_bytes >= 0),
   quota_used_bytes INTEGER CHECK (quota_used_bytes IS NULL OR quota_used_bytes >= 0),
   quota_checked_at INTEGER,
+  sync_started_at INTEGER,
+  resume_paused INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   UNIQUE(provider, provider_subject)
@@ -24,3 +26,4 @@ CREATE TABLE storage_oauth_states (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX storage_oauth_states_expiry_idx ON storage_oauth_states(expires_at);
+CREATE INDEX storage_oauth_operator_idx ON storage_oauth_states(operator_id, expires_at);

@@ -1,3 +1,4 @@
+import { canManageDrive } from '../lib/drive'
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
@@ -290,6 +291,7 @@ async function me(c: Ctx) {
     permissions: [...a.perms],
     tenants: tenants.results,
     platformAdmin: isPlatformAdmin(c.env, user.email),
+    storageAdmin: isPlatformAdmin(c.env, user.email) && canManageDrive(c.env, a, new URL(c.req.url).origin),
     billing: !!qrisMerchant(c.env.QRIS_PAYLOAD ?? ''),
     push: { publicKey: c.env.VAPID_PUBLIC_KEY ?? null },
     integrations: {

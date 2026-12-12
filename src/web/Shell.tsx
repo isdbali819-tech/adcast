@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import {
   BadgeCheck,
+  HardDrive,
   CalendarClock,
   ChartNoAxesColumn,
   Film,
@@ -41,6 +42,7 @@ const NAV: NavItem[] = [
   { to: '/paket', label: 'Paket', icon: Package },
   { to: '/pengaturan', label: 'Pengaturan', icon: Settings },
   { to: '/pembayaran', label: 'Pembayaran', icon: BadgeCheck, platform: true },
+  { to: '/storage', label: 'Storage Manager', icon: HardDrive, platform: true },
 ]
 
 const MOBILE_SLOTS = 4
@@ -77,7 +79,7 @@ export function Shell() {
   }
 
   const items = NAV.filter(
-    (item) => (!item.needs || me.data.permissions.includes(item.needs)) && (!item.platform || me.data.platformAdmin),
+    (item) => (!item.needs || me.data.permissions.includes(item.needs)) && (!item.platform || me.data.platformAdmin) && (item.to !== '/storage' || me.data.storageAdmin),
   )
   const primary = items.filter((item) => item.primary).slice(0, MOBILE_SLOTS)
   const rest = items.filter((item) => !primary.includes(item))

@@ -15,6 +15,11 @@ export type Bindings = {
   VAPID_SUBJECT?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  DRIVE_CLIENT_ID?: string
+  DRIVE_CLIENT_SECRET?: string
+  DRIVE_KEY?: string
+  DRIVE_ORIGIN?: string
+  DRIVE_OPERATOR?: string
   GOOGLE_API_KEY?: string
   DROPBOX_APP_KEY?: string
   ONEDRIVE_CLIENT_ID?: string

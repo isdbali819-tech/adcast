@@ -55,6 +55,7 @@ export type Me = {
   permissions: Permission[]
   tenants: { id: string; name: string }[]
   platformAdmin: boolean
+  storageAdmin: boolean
   billing: boolean
   push: { publicKey: string | null }
   integrations: {

@@ -1,0 +1,20 @@
+# Portal super admin AdCast
+
+Portal platform memakai `/admin/masuk` dan `/admin`. Operator masuk dengan akun yang tercantum dalam `ADMIN_EMAILS`, kata sandi, dan kode autentikator. Sesi platform terpisah dari sesi tenant dan tidak memiliki tenant aktif.
+
+## Tahapan
+
+| Tahap | Hasil | Kriteria penerimaan |
+| --- | --- | --- |
+| 1. Fondasi | Login khusus, 2FA wajib, dan dashboard platform baca-saja | Cookie admin dan tenant tidak saling memberi akses. Server memeriksa daftar admin pada setiap permintaan. Dashboard menampilkan tenant, pembayaran menunggu verifikasi, dan pemakaian penyimpanan berdasarkan catatan media. |
+| 2. Tenant dan pembayaran | Daftar tenant, detail per tenant, perubahan kuota, dan verifikasi pembayaran di portal | Perubahan memakai aturan kuota dan pembayaran yang sudah berlaku. Catatan audit menyimpan pelaku, waktu, tenant sasaran, dan perubahan yang terjadi. |
+| 3. Storage Manager | Rekap per penyedia, kesehatan koneksi, penetapan Drive, dan daftar lokasi media | Operator bisa melihat sumber tayang dan salinan R2 per video. Pemakaian kuota Google yang dilaporkan provider dibedakan dari ukuran file media AdCast. |
+| 4. Operasional | Antrean Perlu perhatian, riwayat tindakan, dan peluncuran bertahap | Operator bisa mengikuti tautan dari masalah ke tindakan yang sesuai. Akses platform dari dashboard tenant lama baru dihentikan setelah fitur penggantinya lulus uji. |
+
+## Angka penyimpanan
+
+Kuota logis menghitung ukuran video satu kali. Untuk ringkasan per penyedia, satu video bisa berkontribusi pada R2 dan Drive sekaligus apabila memiliki cadangan. Ringkasan berbasis database media tidak mencakup thumbnail, logo, file yatim, atau penggunaan penyedia di luar AdCast. Verifikasi pemakaian fisik aktual melalui inventaris penyedia saat Storage Manager lengkap.
+
+## Peluncuran
+
+Jalankan migrasi sesi platform di QA dan uji login dengan akun yang mempunyai kata sandi serta 2FA aktif. Verifikasi login tenant dan admin secara bersamaan, logout masing-masing, pencabutan akses, dan respons lintas tenant. Jalankan migrasi sebelum Worker baru menerima trafik. Dashboard tenant dan akses admin lama tetap tersedia selama tahap transisi.

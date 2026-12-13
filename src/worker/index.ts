@@ -1,4 +1,5 @@
 import storageQuota from './routes/storage-quota'
+import platform from './routes/platform'
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
@@ -35,6 +36,7 @@ app.route('/api/media', media)
 app.route('/api/billing', billing)
 app.route('/api/storage', storageRoutes('production'))
 app.route('/api/platform/storage-quotas', storageQuota)
+app.route('/api/platform/portal', platform)
 app.route('/api', devices)
 app.route('/api', content)
 app.route('/api/announcements', announcements)

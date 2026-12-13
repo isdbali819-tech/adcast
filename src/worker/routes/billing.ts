@@ -136,14 +136,14 @@ export const requirePlatformAdmin = createMiddleware<AppEnv>(async (c, next) => 
   await next()
 })
 
-export async function listPlatformOrders(c: Ctx) {
+export async function listPlatformOrders(c: Ctx, tenantId: string | null = null) {
   await expireStale(c.env.DB, Date.now())
   const { results } = await c.env.DB.prepare(
     `SELECT ${ORDER_COLUMNS}, t.name AS tenantName, o.created_by_name AS createdByName
      FROM orders o JOIN tenants t ON t.id = o.tenant_id
-     WHERE o.status != 'cancelled'
+     WHERE o.status != 'cancelled' AND (? IS NULL OR o.tenant_id=?)
      ORDER BY o.status = 'pending' DESC, o.claimed_at IS NULL, o.created_at DESC LIMIT 100`,
-  ).all()
+  ).bind(tenantId, tenantId).all()
   return c.json(results)
 }
 
@@ -231,7 +231,7 @@ export async function rejectPlatformOrder(c: Ctx, id: string, actor: BillingActo
   return c.json({ ok: true })
 }
 
-app.get('/admin/orders', requirePlatformAdmin, listPlatformOrders)
+app.get('/admin/orders', requirePlatformAdmin, (c) => listPlatformOrders(c))
 app.post('/admin/orders/:id/confirm', requirePlatformAdmin, (c) => {
   const { userId, userName } = c.get('auth')
   return confirmPlatformOrder(c, c.req.param('id'), { id: userId, name: userName })

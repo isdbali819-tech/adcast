@@ -1,7 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { Bindings } from '../src/worker/env'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { storageRoutes } from '../src/worker/routes/storage'
+import type { AppEnv, Bindings } from '../src/worker/env'
 import { hashPassword, sha256, totpAt } from '../src/worker/lib/crypto'
 import productionAuth from '../src/worker/routes/auth'
 import platform from '../src/worker/routes/platform'
@@ -47,7 +49,10 @@ beforeEach(async () => {
   } as unknown as Bindings
 })
 
-afterEach(() => db.close())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  db.close()
+})
 
 it('requires an independent platform session with password and a fresh authenticator code', async () => {
   const password = 'portal-test-password'
@@ -111,6 +116,11 @@ it('uses platform credentials for cross-tenant quota and payment actions and rec
   const signed = await request('/login', 'POST', '', { email: 'op@example.org', password, code })
   expect(signed.status).toBe(200)
   const cookie = signed.headers.get('set-cookie')!.split(';')[0]
+  const orders = await request('/orders?tenant=other', 'GET', cookie)
+  expect(await orders.json()).toMatchObject([{ id: 'purchase' }])
+  expect(await (await request('/orders?tenant=t', 'GET', cookie)).json()).toEqual([])
+  const emailSearch = await request('/tenants?search=op%40example.org', 'GET', cookie)
+  expect(await emailSearch.json()).toMatchObject({ items: [{ id: 't', ownerEmail: 'op@example.org' }] })
   const tenants = await request('/tenants?search=Other', 'GET', cookie)
   expect(await tenants.json()).toMatchObject({ items: [{ id: 'other', name: 'Other' }], hasMore: false })
   expect((await request('/tenants/other/quota', 'PUT', cookie, { limitMiB: 50 })).status).toBe(200)
@@ -205,4 +215,49 @@ it('accepts passwords for allowlisted admins without 2FA and revokes their sessi
   db.exec("UPDATE users SET totp_enabled=1,totp_secret='JBSWY3DPEHPK3PXP' WHERE id='op'")
   expect((await me()).status).toBe(401)
   expect((await login()).status).toBe(401)
+})
+
+it('connects a global Drive from the platform portal with the existing callback and a single-use state', async () => {
+  Object.assign(env, {
+    DRIVE_ORIGIN: origin, DRIVE_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    DRIVE_CLIENT_ID: 'qa-client', DRIVE_CLIENT_SECRET: 'qa-secret', DRIVE_HYBRID_ENABLED: '1',
+  })
+  const password = 'portal-drive-password'
+  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(await hashPassword(password), 'op')
+  const app = new Hono<AppEnv>()
+  app.route('/api/storage', storageRoutes('production'))
+  app.route('/api/platform/portal/drive', storageRoutes('production', true))
+  app.route('/api/platform/portal', platform)
+  const request = (path: string, cookie: string, body?: object) => app.request(origin + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  }, env)
+  const signed = await request('/api/platform/portal/login', '', { email: 'op@example.org', password })
+  const platformCookie = signed.headers.get('set-cookie')!.split(';')[0]
+  const connect = '/api/platform/portal/drive/connect'
+  expect((await request(connect, 'adcast_session=one', {})).status).toBe(401)
+  const start = await request(connect, platformCookie, {})
+  const flowHeader = start.headers.get('set-cookie')!
+  expect(flowHeader).toContain('Path=/api/storage/callback')
+  expect(flowHeader).toContain('SameSite=Lax')
+  const url = new URL((await start.json() as { url: string }).url)
+  expect(url.searchParams.get('redirect_uri')).toBe(origin + '/api/storage/callback')
+  expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+  const callback = '/api/storage/callback?' + new URLSearchParams({ state: url.searchParams.get('state')!, code: 'mock-code' })
+  expect((await request(callback, '')).status).toBe(401)
+  const fetchGoogle = vi.fn()
+    .mockResolvedValueOnce(Response.json({ access_token: 'access', refresh_token: 'refresh' }))
+    .mockResolvedValueOnce(Response.json({
+      user: { permissionId: 'subject', emailAddress: 'managed@example.org' },
+      storageQuota: { limit: '1000', usage: '10' },
+    }))
+  vi.stubGlobal('fetch', fetchGoogle)
+  const cookie = flowHeader.split(';')[0]
+  expect((await request(callback, cookie)).headers.get('location')).toBe('/admin/penyimpanan?drive=ok')
+  expect((await request(callback, cookie)).headers.get('location')).toBe('/admin/penyimpanan?drive=failed')
+  expect(fetchGoogle).toHaveBeenCalledTimes(2)
+  expect(db.prepare('SELECT label,platform_managed,quota_limit_bytes FROM storage_accounts').get())
+    .toMatchObject({ label: 'managed@example.org', platform_managed: 1, quota_limit_bytes: 1000 })
+  expect(db.prepare('SELECT COUNT(*) AS total FROM drive_tenants').get()).toMatchObject({ total: 0 })
 })

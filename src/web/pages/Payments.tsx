@@ -13,8 +13,9 @@ export default function Payments() {
   return <PaymentOrders endpoint="/api/billing/admin/orders" email={me.data?.user.email} />
 }
 
-export function PaymentOrders({ endpoint, email }: { endpoint: string; email?: string }) {
-  const orders = useQuery({ queryKey: ['payment-orders', endpoint], queryFn: () => api<AdminOrder[]>('GET', endpoint),
+export function PaymentOrders({ endpoint, email, tenant }: { endpoint: string; email?: string; tenant?: string }) {
+  const orders = useQuery({ queryKey: ['payment-orders', endpoint, tenant], queryFn: () => api<AdminOrder[]>('GET',
+    tenant ? endpoint + '?' + new URLSearchParams({ tenant }) : endpoint),
     refetchInterval: 60_000 })
   const { run, busy } = useAction()
   const [rejecting, setRejecting] = useState<AdminOrder | null>(null)
@@ -32,11 +33,11 @@ export function PaymentOrders({ endpoint, email }: { endpoint: string; email?: s
   return (
     <>
       <PageHeader
-        title="Pembayaran"
+        title={tenant ? "Pembayaran paket tenant" : "Pembayaran"}
         lead={`${claimed} pesanan menunggu konfirmasi. Cocokkan nominal persis dengan mutasi QRIS, lalu konfirmasi. ${email ? "Akun aktif " + email + "." : ""}`}
       />
       {orders.data.length === 0 ? (
-        <Empty title="Belum ada pesanan">Pesanan paket dari semua usaha akan muncul di sini.</Empty>
+        <Empty title="Belum ada pesanan">{tenant ? "Pesanan paket tenant ini akan muncul di sini." : "Pesanan paket dari semua usaha akan muncul di sini."}</Empty>
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {orders.data.map((o) => {

@@ -133,6 +133,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             )}
           </div>
 
+          {step === 'form' && mode === 'login' && (
+            <Link to="/admin/masuk" className="mt-5 flex min-h-11 items-center justify-center rounded-md border border-line px-4 font-semibold hover:bg-sunken">
+              Masuk sebagai Super Admin
+            </Link>
+          )}
+
           {step === 'form' && (mode === 'register' || signupAllowed) && (
             <p className="mt-8 text-muted">
               {mode === 'login' ? 'Belum punya akun? ' : 'Sudah punya akun? '}

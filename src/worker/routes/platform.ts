@@ -26,8 +26,11 @@ type Credentials = {
 
 const fingerprint = (user: Credentials) => sha256(JSON.stringify([user.password_hash, user.totp_enabled, user.totp_secret]))
 
-async function portalUser(c: Ctx) {
-  const token = getCookie(c, COOKIE)
+export function portalToken(c: Ctx) {
+  return getCookie(c, COOKIE)
+}
+
+export async function portalUser(c: Ctx, token = portalToken(c)) {
   if (!token) throw fail(401, 'Masuk ke portal super admin terlebih dahulu')
   const user = await c.env.DB.prepare(
     `SELECT u.id,u.name,u.email,u.password_hash,u.totp_secret,u.totp_enabled,s.credential_digest
@@ -131,14 +134,15 @@ app.get('/overview', async (c) => {
 })
 
 const TENANT_COLUMNS = `
-  t.id,t.name,t.plan,(SELECT account FROM tenant_managed_drive WHERE tenant=t.id) AS managedDrive,t.plan_expires_at AS planExpiresAt,l.limit_bytes AS overrideBytes,
+  t.id,t.name,t.plan,(SELECT u.email FROM memberships m JOIN users u ON u.id=m.user_id
+    JOIN roles r ON r.id=m.role_id WHERE m.tenant_id=t.id AND r.is_owner=1 ORDER BY u.email LIMIT 1) AS ownerEmail,(SELECT account FROM tenant_managed_drive WHERE tenant=t.id) AS managedDrive,t.plan_expires_at AS planExpiresAt,l.limit_bytes AS overrideBytes,
   ${storagePlanLimit} AS planBytes,
   (SELECT COUNT(*) FROM devices WHERE tenant_id=t.id) AS screens,
   (SELECT COALESCE(SUM(size),0) FROM media WHERE tenant_id=t.id) AS usedBytes`
 
 type TenantRow = {
   id: string; name: string; plan: string; planExpiresAt: number | null
-  managedDrive: string | null; overrideBytes: number | null; planBytes: number; screens: number; usedBytes: number
+  ownerEmail: string | null; managedDrive: string | null; overrideBytes: number | null; planBytes: number; screens: number; usedBytes: number
 }
 
 app.get('/tenants', async (c) => {
@@ -153,9 +157,12 @@ app.get('/tenants', async (c) => {
   const size = 30
   const { results } = await c.env.DB.prepare(
     `SELECT ${TENANT_COLUMNS} FROM tenants t LEFT JOIN tenant_storage_limits l ON l.tenant_id=t.id
-     WHERE instr(lower(t.name),lower(?))>0 OR ?=''
+     WHERE ?='' OR instr(lower(t.name),lower(?))>0 OR EXISTS (
+       SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN roles r ON r.id=m.role_id
+       WHERE m.tenant_id=t.id AND r.is_owner=1 AND instr(lower(u.email),lower(?))>0
+     )
      ORDER BY t.name COLLATE NOCASE,t.id LIMIT ? OFFSET ?`,
-  ).bind(now, search, search, size + 1, page * size).all<TenantRow>()
+  ).bind(now, search, search, search, size + 1, page * size).all<TenantRow>()
   return c.json({ items: results.slice(0, size).map(t => ({ ...t, plan: effectivePlan(t.plan, t.planExpiresAt, now) })),
     hasMore: results.length > size })
 })
@@ -222,10 +229,19 @@ app.get('/tenants/:id/media-storage', async (c) => {
   return c.json({ items: results.slice(0, size), hasMore: results.length > size })
 })
 
+app.get('/storage/quota-summary', async (c) => {
+  await portalUser(c)
+  const totals = await c.env.DB.prepare(`SELECT COUNT(*) AS tenants,
+    COALESCE(SUM(COALESCE(l.limit_bytes,${storagePlanLimit})),0) AS allocatedBytes,
+    (SELECT COALESCE(SUM(size),0) FROM media) AS usedBytes
+    FROM tenants t LEFT JOIN tenant_storage_limits l ON l.tenant_id=t.id`).bind(Date.now()).first()
+  return c.json(totals)
+})
+
 app.get('/storage/accounts', async (c) => {
   await portalUser(c)
   const { results } = await c.env.DB.prepare(`
-    SELECT a.id,a.label,a.status,a.quota_limit_bytes AS quotaBytes,a.quota_used_bytes AS usedBytes,
+    SELECT a.id,a.label,a.status,a.priority,a.resume_paused AS resumePaused,a.quota_limit_bytes AS quotaBytes,a.quota_used_bytes AS usedBytes,
       a.quota_checked_at AS checkedAt,
       (SELECT COUNT(*) FROM tenant_managed_drive WHERE account=a.id) AS assignedTenants,
       (SELECT COALESCE(SUM(size),0) FROM media WHERE drive_account=a.id AND kind='file'
@@ -298,7 +314,7 @@ app.get('/activity', async (c) => {
 
 app.get('/orders', async (c) => {
   await portalUser(c)
-  return listPlatformOrders(c)
+  return listPlatformOrders(c, c.req.query('tenant') ?? null)
 })
 app.post('/orders/:id/confirm', async (c) => confirmPlatformOrder(c, c.req.param('id'), await portalUser(c)))
 app.post('/orders/:id/reject', async (c) => rejectPlatformOrder(c, c.req.param('id'), await portalUser(c)))

@@ -1,12 +1,14 @@
 import { Hono } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { audit, fail, readBody, type AppEnv, type Ctx } from '../env'
 import { newId, newToken, sha256 } from '../lib/crypto'
 import { about, canManageDrive, driveKey, exchange, Reconnect, scope, seal, unseal } from '../lib/drive'
 import { requireAuth } from '../session'
 import { requirePlatformAdmin } from './billing'
+import { portalToken, portalUser } from './platform'
 
-export function storageRoutes(mode: boolean | 'production' = false) {
+export function storageRoutes(mode: boolean | 'production' = false, portalOnly = false) {
   const app = new Hono<AppEnv>()
   const tenantScoped = Boolean(mode)
   const ownership = mode === 'production' ? 'drive_tenants' : 'stage_drive_tenants'
@@ -15,7 +17,7 @@ export function storageRoutes(mode: boolean | 'production' = false) {
     : ''
   const accountScope = (managed: boolean) => managed ? ' AND platform_managed=1' : owned
   const accountArgs = (tenant: string, managed: boolean) => managed ? [] : ownerArgs(tenant)
-  const isManaged = (c: Ctx) => mode === 'production' && c.req.query('managed') === '1'
+  const isManaged = (c: Ctx) => mode === 'production' && (isPortal(c) || c.req.query('managed') === '1')
   const ownerArgs = (tenant: string) => (tenantScoped ? [tenant] : [])
 
   const callback = '/api/storage/callback'
@@ -24,9 +26,28 @@ export function storageRoutes(mode: boolean | 'production' = false) {
     c.header('Referrer-Policy', 'no-referrer')
     await next()
   })
-  app.use(requireAuth)
+  const flowCookie = 'adcast_platform_drive'
+  const isPortal = (c: Ctx) => portalOnly ||
+    (mode === 'production' && c.req.path === callback && c.req.query('state')?.startsWith('platform.'))
+  const portalFlowToken = (c: Ctx) => portalOnly ? portalToken(c) : getCookie(c, flowCookie)
+  const activeTenant = (c: Ctx) => isPortal(c) ? '' : c.get('auth').tenantId
+  const identity = async (c: Ctx) => {
+    if (!isPortal(c)) return c.get('auth')
+    const token = portalFlowToken(c)
+    const user = await portalUser(c, token ?? '')
+    return { userId: user.id, sessionId: await sha256(token!), tenantId: '' }
+  }
+  const record = (c: Ctx, action: string) => {
+    if (!isPortal(c)) audit(c, action)
+  }
+  app.use((c, next) => isPortal(c) ? next() : requireAuth(c, next))
   app.use(async (c, next) => {
     const origin = new URL(c.req.url).origin
+    if (isPortal(c)) {
+      if (c.env.DRIVE_HYBRID_ENABLED !== '1') throw fail(404, 'Tidak ditemukan')
+      await identity(c)
+      return checkConfiguration(c, next)
+    }
     const auth = c.get('auth')
     if (mode === 'production' && c.env.DRIVE_HYBRID_ENABLED !== '1') throw fail(404, 'Tidak ditemukan')
     const operator = canManageDrive(c.env, auth, origin)
@@ -55,24 +76,24 @@ export function storageRoutes(mode: boolean | 'production' = false) {
         accountScope(isManaged(c)) +
         ' ORDER BY priority, label',
     )
-      .bind(...accountArgs(c.get('auth').tenantId, isManaged(c)))
+      .bind(...accountArgs(activeTenant(c), isManaged(c)))
       .all()
     return c.json(results)
   })
 
   app.post('/connect', async (c) => {
     const managed = isManaged(c)
-    const { userId, sessionId } = c.get('auth')
+    const { userId, sessionId } = await identity(c)
     const { accountId } = await readBody(c, z.object({ accountId: z.string().length(16).optional() }))
     if (
       accountId &&
       tenantScoped &&
       !(await c.env.DB.prepare('SELECT 1 FROM storage_accounts WHERE id=?' + accountScope(managed))
-        .bind(accountId, ...accountArgs(c.get('auth').tenantId, managed))
+        .bind(accountId, ...accountArgs(activeTenant(c), managed))
         .first())
     )
       throw fail(404, 'Akun tidak ditemukan')
-    const state = newToken()
+    const state = (isPortal(c) ? 'platform.' : '') + newToken()
     const hash = await sha256(state)
     const verifier = newToken()
     const key = await driveKey(c.env.DRIVE_KEY!)
@@ -94,7 +115,7 @@ export function storageRoutes(mode: boolean | 'production' = false) {
             verifier,
             accountId,
             managed,
-            tenantId: tenantScoped ? c.get('auth').tenantId : undefined,
+            tenantId: tenantScoped ? activeTenant(c) : undefined,
           }),
         ),
         now + 600000,
@@ -102,6 +123,9 @@ export function storageRoutes(mode: boolean | 'production' = false) {
       )
       .run()
     if (!inserted.meta.changes) throw fail(429, 'Terlalu banyak permintaan. Coba lagi dalam 10 menit.')
+    if (portalOnly) setCookie(c, flowCookie, portalFlowToken(c)!, {
+      path: callback, secure: true, httpOnly: true, sameSite: 'Lax', maxAge: 600,
+    })
     const params = new URLSearchParams({
       client_id: c.env.DRIVE_CLIENT_ID!,
       redirect_uri: c.env.DRIVE_ORIGIN + callback,
@@ -117,9 +141,12 @@ export function storageRoutes(mode: boolean | 'production' = false) {
   })
 
   app.get('/callback', async (c) => {
+    if (portalOnly) throw fail(404, 'Tidak ditemukan')
+    const portal = isPortal(c)
+    const { sessionId, userId, tenantId } = await identity(c)
+    if (portal) deleteCookie(c, flowCookie, { path: callback, secure: true })
     const auth = c.get('auth')
-    const { sessionId, userId, tenantId } = auth
-    let dashboard = mode === 'production' || canManageDrive(c.env, auth, new URL(c.req.url).origin) ? '/storage' : '/tenant-storage'
+    let dashboard = portal ? '/admin/penyimpanan' : mode === 'production' || canManageDrive(c.env, auth, new URL(c.req.url).origin) ? '/storage' : '/tenant-storage'
     const back = (result: string) => c.redirect(dashboard + '?drive=' + result)
     const hash = await sha256(c.req.query('state') || '')
     const db = c.env.DB
@@ -139,11 +166,14 @@ export function storageRoutes(mode: boolean | 'production' = false) {
         tenantId: startedTenant,
         managed: requestedManaged,
       } = JSON.parse(await unseal(key, 'state:' + hash, row.encrypted_verifier))
+      if (portal && requestedManaged !== true) return back('failed')
       if (tenantScoped && startedTenant !== tenantId) return back('failed')
       const managed = mode === 'production' && requestedManaged === true
       if (managed) {
-        await requirePlatformAdmin(c, async () => {})
-        dashboard = '/kuota-tenant'
+        if (!portal) {
+          await requirePlatformAdmin(c, async () => {})
+          dashboard = '/kuota-tenant'
+        }
       }
       if (!code || c.req.query('error')) return back('failed')
       const tokens = await exchange(c.env, {
@@ -190,7 +220,7 @@ export function storageRoutes(mode: boolean | 'production' = false) {
         ])
         if (!saved.meta.changes) return back('mismatch')
       } else if (!(await account.run()).meta.changes) return back('mismatch')
-      audit(c, 'storage.connected')
+      record(c, 'storage.connected')
       return back('ok')
     } catch {
       return back('failed')
@@ -208,19 +238,21 @@ export function storageRoutes(mode: boolean | 'production' = false) {
     )
     const result = await c.env.DB.prepare(
       `UPDATE storage_accounts SET label=?, priority=?,
-    status=CASE WHEN status='reauth_required' THEN status ELSE ? END, updated_at=? WHERE id=?` + accountScope(isManaged(c)),
+    status=CASE WHEN status='reauth_required' THEN status ELSE ? END,
+    resume_paused=CASE WHEN status='reauth_required' THEN ? ELSE 0 END, updated_at=? WHERE id=?` + accountScope(isManaged(c)),
     )
       .bind(
         label,
         priority,
         paused ? 'paused' : 'active',
+        paused ? 1 : 0,
         Date.now(),
         c.req.param('id'),
-        ...accountArgs(c.get('auth').tenantId, isManaged(c)),
+        ...accountArgs(activeTenant(c), isManaged(c)),
       )
       .run()
     if (!result.meta.changes) throw fail(404, 'Akun tidak ditemukan')
-    audit(c, 'storage.settings')
+    record(c, 'storage.settings')
     return c.json({ ok: true })
   })
 
@@ -234,7 +266,7 @@ export function storageRoutes(mode: boolean | 'production' = false) {
     WHERE id=? AND (sync_started_at IS NULL OR sync_started_at<?) AND status!='reauth_required' ${accountScope(isManaged(c))}
     RETURNING encrypted_refresh_token, provider_subject`,
       )
-      .bind(start, id, start - 30000, ...accountArgs(c.get('auth').tenantId, isManaged(c)))
+      .bind(start, id, start - 30000, ...accountArgs(activeTenant(c), isManaged(c)))
       .first<{ encrypted_refresh_token: string; provider_subject: string }>()
     if (!row) throw fail(409, 'Periksa akun atau tunggu 30 detik sebelum sinkronisasi berikutnya.')
     const context = 'drive:' + row.provider_subject
@@ -258,7 +290,7 @@ export function storageRoutes(mode: boolean | 'production' = false) {
         .bind(encrypted, q.limit, q.used, now, now, id, start)
         .run()
       if (!updated.meta.changes) throw new Error('Stale sync')
-      audit(c, 'storage.synced')
+      record(c, 'storage.synced')
       return c.json({ ok: true })
     } catch (err) {
       if (err instanceof Reconnect) {
@@ -268,7 +300,7 @@ export function storageRoutes(mode: boolean | 'production' = false) {
           )
           .bind(Date.now(), id, start)
           .run()
-        audit(c, 'storage.reauth_required')
+        record(c, 'storage.reauth_required')
         return c.json({ ok: false })
       }
       throw fail(409, 'Sinkronisasi gagal. Kuota terakhir tetap tersimpan.')

@@ -5,16 +5,15 @@ import { PLANS, type Order, type Plan } from '../../shared/plans'
 import { api } from '../lib/api'
 import { formatBytes, formatDateTime, formatRupiah } from '../lib/format'
 import { Button, Empty, Failed, Input, Loading, PageHeader, useAction } from '../ui'
-import { ManagedDriveAssignment, MediaStorage } from './PlatformStorage'
 import { orderStatus } from './Plans'
 
 const path = '/api/platform/portal/tenants'
-const MiB = 1024 ** 2
 const card = 'rounded-lg border border-line bg-surface p-4'
 
-type Tenant = {
+export type Tenant = {
   id: string
   name: string
+  ownerEmail: string | null
   plan: Plan
   planExpiresAt: number | null
   overrideBytes: number | null
@@ -31,9 +30,9 @@ type Detail = {
   storage: { r2Bytes: number; driveBytes: number }
 }
 
-const allowance = (tenant: Tenant) => tenant.overrideBytes ?? tenant.planBytes
+export const allowance = (tenant: Tenant) => tenant.overrideBytes ?? tenant.planBytes
 
-export function PlatformTenants() {
+export function PlatformTenants({ forStorage = false }: { forStorage?: boolean }) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const rows = useQuery({
@@ -42,15 +41,16 @@ export function PlatformTenants() {
       path + '?' + new URLSearchParams({ search, page: String(page) })),
   })
   return <section className="grid gap-3">
-    <PageHeader title="Tenant" />
-    <Input label="Cari tenant" type="search" value={search} maxLength={80}
+    <PageHeader title={forStorage ? "Kuota dan pembayaran tenant" : "Tenant"} />
+    <Input label="Cari nama usaha atau email pemilik" type="search" value={search} maxLength={80}
       onChange={(event) => { setSearch(event.target.value); setPage(0) }} />
     {rows.isPending ? <Loading what="tenant" /> : rows.error ? <Failed error={rows.error} retry={() => rows.refetch()} />
       : !rows.data.items.length ? <Empty title="Tidak ada tenant yang cocok">Coba nama tenant lain.</Empty>
       : <ul className="grid gap-3 sm:grid-cols-2">
         {rows.data.items.map((tenant) => <li key={tenant.id}>
-          <Link className={card + ' grid gap-1 hover:bg-sunken'} to={'/admin/tenant/' + encodeURIComponent(tenant.id)}>
+          <Link className={card + ' grid gap-1 hover:bg-sunken'} to={forStorage ? '/admin/penyimpanan?' + new URLSearchParams({ tenant: tenant.id }) : '/admin/tenant/' + encodeURIComponent(tenant.id)}>
             <strong>{tenant.name}</strong>
+            {tenant.ownerEmail && <span className="break-all text-sm text-muted">{tenant.ownerEmail}</span>}
             <span className="text-sm text-muted">{PLANS[tenant.plan].label} · {tenant.screens} layar</span>
             <span className="text-sm text-muted">{formatBytes(tenant.usedBytes)} dari {formatBytes(allowance(tenant))}</span>
           </Link>
@@ -75,14 +75,11 @@ function quotaChange(detail: string | null) {
 
 export function PlatformTenant() {
   const { tenantId = '' } = useParams()
-  const { run, busy } = useAction()
   const endpoint = path + '/' + encodeURIComponent(tenantId)
   const detail = useQuery({ queryKey: ['platform-portal', 'tenant', tenantId], queryFn: () => api<Detail>('GET', endpoint) })
   if (detail.isPending) return <Loading what="detail tenant" />
   if (detail.error) return <Failed error={detail.error} retry={() => detail.refetch()} />
   const { tenant, screens, payments, audit, storage } = detail.data
-  const saveQuota = (limitMiB: number | null) => run(() => api('PUT', endpoint + '/quota', { limitMiB }),
-    limitMiB === null ? 'Kuota paket dipulihkan' : 'Kuota tenant disimpan')
   return <div className="grid gap-4">
     <Link to="/admin/tenant" className="text-sm font-semibold text-brand">Kembali ke tenant</Link>
     <PageHeader title={tenant.name} lead={PLANS[tenant.plan].label} />
@@ -91,21 +88,8 @@ export function PlatformTenant() {
         <h2 className="font-semibold">Penyimpanan</h2>
         <p className="text-sm">Kuota dipakai {formatBytes(tenant.usedBytes)} dari {formatBytes(allowance(tenant))}</p>
         <p className="text-sm text-muted">R2 {formatBytes(storage.r2Bytes)} · Drive {formatBytes(storage.driveBytes)}</p>
-        <form key={JSON.stringify([tenant.id, tenant.overrideBytes, tenant.planBytes])} className="mt-2 grid gap-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const value = new FormData(event.currentTarget).get('limit')
-            if (typeof value === 'string' && value.trim()) void saveQuota(Number(value))
-          }}>
-          <Input name="limit" label="Kuota khusus (MiB)" type="number" min={0} max={52428800} step={1} required
-            defaultValue={Math.floor(allowance(tenant) / MiB)} />
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="primary" busy={busy}>Simpan kuota</Button>
-            <Button disabled={busy || tenant.overrideBytes === null} onClick={() => saveQuota(null)}>Gunakan kuota paket</Button>
-          </div>
-        </form>
-        <ManagedDriveAssignment key={tenant.id + ':' + tenant.managedDrive}
-          current={tenant.managedDrive} endpoint={endpoint + '/managed-drive'} />
+        <Link to={'/admin/penyimpanan?' + new URLSearchParams({ tenant: tenant.id })}
+          className="text-sm font-semibold text-brand">Kelola kuota, Drive, dan pembayaran</Link>
       </section>
       <section className={card + ' grid content-start gap-2'}>
         <h2 className="font-semibold">Layar</h2>
@@ -135,4 +119,33 @@ export function PlatformTenant() {
     </div>
     <MediaStorage key={tenant.id} endpoint={endpoint + '/media-storage'} />
   </div>
+}
+
+type MediaLocation = { id: string; title: string; size: number; source: 'drive' | 'r2' | null; hasDrive: number; hasR2: number }
+
+function MediaStorage({ endpoint }: { endpoint: string }) {
+  const [page, setPage] = useState(0)
+  const media = useQuery({
+    queryKey: ['platform-portal', 'media-storage', endpoint, page],
+    queryFn: () => api<{ items: MediaLocation[]; hasMore: boolean }>('GET', endpoint + '?page=' + page),
+  })
+  return <section className="grid gap-3 rounded-lg border border-line bg-surface p-4">
+    <h2 className="font-semibold">Lokasi penyimpanan media</h2>
+    {media.isPending ? <Loading what="lokasi media" />
+      : media.error ? <Failed error={media.error} retry={() => media.refetch()} />
+      : media.data.items.length === 0 ? <p className="text-sm text-muted">Tidak ada file siap tayang di halaman ini.</p>
+      : <ul className="divide-y divide-line">
+        {media.data.items.map(item => <li key={item.id} className="grid gap-1 py-2 text-sm">
+          <strong className="break-words">{item.title}</strong>
+          <span className="text-muted">{formatBytes(item.size)} · {
+            item.source === 'drive' ? (item.hasDrive ? 'Google Drive' : 'File Drive tidak tercatat')
+              : item.source === 'r2' ? 'Cloudflare R2' : 'Lokasi belum tercatat'
+          }{item.source === 'drive' && !!item.hasR2 && ' · Salinan R2 tercatat'}</span>
+        </li>)}
+      </ul>}
+    {(page > 0 || media.data?.hasMore) && <div className="flex flex-wrap gap-2">
+      <Button disabled={page === 0 || media.isFetching} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
+      <Button disabled={!media.data?.hasMore || media.isFetching} onClick={() => setPage(page + 1)}>Berikutnya</Button>
+    </div>}
+  </section>
 }

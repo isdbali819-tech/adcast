@@ -254,6 +254,43 @@ app.put('/tenants/:id/managed-drive', async (c) => {
   return c.json({ ok: true })
 })
 
+app.get('/attention', async (c) => {
+  await portalUser(c)
+  const page = z.coerce.number().int().min(0).max(100000).safeParse(c.req.query('page') ?? 0)
+  if (!page.success) throw fail(400, 'Halaman tenant tidak valid')
+  const size = 20
+  const db = c.env.DB
+  const [tenants, drives, payments] = await Promise.all([
+    db.prepare(`WITH usage AS (
+      SELECT t.id,t.name,COALESCE(l.limit_bytes,${storagePlanLimit}) AS limitBytes,
+        (SELECT COALESCE(SUM(size),0) FROM media WHERE tenant_id=t.id) AS usedBytes
+      FROM tenants t LEFT JOIN tenant_storage_limits l ON l.tenant_id=t.id
+    )
+    SELECT * FROM usage WHERE usedBytes>limitBytes OR (limitBytes>0 AND usedBytes=limitBytes)
+    ORDER BY usedBytes-limitBytes DESC,name COLLATE NOCASE,id LIMIT ? OFFSET ?`)
+      .bind(Date.now(), size + 1, page.data * size).all(),
+    db.prepare(`SELECT COUNT(*) AS total FROM storage_accounts
+      WHERE provider='gdrive' AND platform_managed=1 AND status='reauth_required'`).first<{ total: number }>(),
+    db.prepare(`SELECT COUNT(*) AS total FROM orders
+      WHERE status='pending' AND claimed_at IS NOT NULL`).first<{ total: number }>(),
+  ])
+  return c.json({ tenants: tenants.results.slice(0, size), hasMore: tenants.results.length > size,
+    drives: drives?.total ?? 0, payments: payments?.total ?? 0 })
+})
+
+app.get('/activity', async (c) => {
+  await portalUser(c)
+  const page = z.coerce.number().int().min(0).max(100000).safeParse(c.req.query('page') ?? 0)
+  if (!page.success) throw fail(400, 'Halaman aktivitas tidak valid')
+  const size = 30
+  const { results } = await c.env.DB.prepare(`
+    SELECT a.id,a.tenant_id AS tenantId,t.name AS tenant,a.user_name AS actor,a.action,a.created_at AS createdAt
+    FROM audit_logs a JOIN tenants t ON t.id=a.tenant_id
+    WHERE a.action IN ('storage.quota_updated','storage.assignment_updated','billing.paid','billing.rejected')
+    ORDER BY a.created_at DESC,a.id LIMIT ? OFFSET ?`).bind(size + 1, page.data * size).all()
+  return c.json({ items: results.slice(0, size), hasMore: results.length > size })
+})
+
 app.get('/orders', async (c) => {
   await portalUser(c)
   return listPlatformOrders(c)

@@ -152,6 +152,15 @@ it('lists only managed Drive accounts and audits valid assignment changes withou
     email: 'op@example.org', password, code: await totpAt(secret, Math.floor(Date.now() / 30_000)),
   })
   const cookie = signed.headers.get('set-cookie')!.split(';')[0]
+  db.exec("INSERT INTO tenant_storage_limits (tenant_id,limit_bytes) VALUES ('other',123),('t',0)")
+  for (const path of ['/attention', '/activity']) {
+    expect((await request(path, 'GET', 'adcast_session=one')).status).toBe(401)
+  }
+  const attention = await request('/attention', 'GET', cookie)
+  expect(await attention.json()).toEqual({
+    tenants: [{ id: 'other', name: 'Other', usedBytes: 123, limitBytes: 123 }],
+    hasMore: false, drives: 1, payments: 0,
+  })
   const assign = (account: string | null) => request('/tenants/other/managed-drive', 'PUT', cookie, { account })
   expect((await assign('private000000001')).status).toBe(409)
   expect((await assign('managed000000002')).status).toBe(409)
@@ -164,6 +173,11 @@ it('lists only managed Drive accounts and audits valid assignment changes withou
   ])
   expect(JSON.stringify(accounts)).not.toContain('secret')
   expect((await assign(null)).status).toBe(200)
+  const activity = await request('/activity', 'GET', cookie)
+  expect(await activity.json()).toMatchObject({ hasMore: false, items: [
+    { tenantId: 'other', actor: 'Operator', action: 'storage.assignment_updated' },
+    { tenantId: 'other', actor: 'Operator', action: 'storage.assignment_updated' },
+  ] })
   const location = await (await request('/tenants/other/media-storage', 'GET', cookie)).json()
   expect(location).toMatchObject({ items: [{ title: 'Naya', source: 'drive', hasDrive: 1, hasR2: 1 }] })
   expect(db.prepare("SELECT detail FROM audit_logs WHERE tenant_id='other' ORDER BY rowid").all()).toEqual([

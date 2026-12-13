@@ -59,6 +59,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/admin" element={<PlatformDashboard />} />
               <Route path="/admin/tenant" element={<PlatformDashboard page="tenants" />} />
               <Route path="/admin/tenant/:tenantId" element={<PlatformDashboard page="tenant" />} />
+              <Route path="/admin/perlu-perhatian" element={<PlatformDashboard page="attention" />} />
+              <Route path="/admin/aktivitas" element={<PlatformDashboard page="activity" />} />
               <Route path="/admin/penyimpanan" element={<PlatformDashboard page="storage" />} />
               <Route path="/admin/pembayaran" element={<PlatformDashboard page="payments" />} />
               <Route path="/masuk" element={<AuthPage mode="login" />} />

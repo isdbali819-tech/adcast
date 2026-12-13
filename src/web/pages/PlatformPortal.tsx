@@ -3,6 +3,7 @@ import { Building2, CreditCard, HardDrive, LogOut, ShieldCheck } from 'lucide-re
 import { lazy, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, useNavigate } from 'react-router'
 import { api, ApiError } from '../lib/api'
+import { PlatformActivity, PlatformAttention } from './PlatformOperations'
 import { PlatformStorage } from './PlatformStorage'
 import { PlatformTenant, PlatformTenants } from './PlatformTenants'
 import { formatBytes } from '../lib/format'
@@ -64,7 +65,7 @@ export function PlatformLogin() {
   </main>
 }
 
-export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | 'tenants' | 'tenant' | 'payments' | 'storage' }) {
+export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | 'tenants' | 'tenant' | 'payments' | 'storage' | 'attention' | 'activity' }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
@@ -116,6 +117,8 @@ export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | '
           ['/admin/tenant', 'Tenant'],
           ['/admin/pembayaran', 'Pembayaran'],
           ['/admin/penyimpanan', 'Storage Manager'],
+          ['/admin/perlu-perhatian', 'Perlu Perhatian'],
+          ['/admin/aktivitas', 'Riwayat Tindakan'],
         ].map(([to, label]) => <NavLink key={to} to={to} end={to === '/admin'}
           className={({ isActive }) => 'inline-flex min-h-11 items-center rounded-md px-4 text-sm font-semibold ' +
             (isActive ? 'bg-brand text-on-brand' : 'border border-line bg-surface')}>
@@ -127,6 +130,8 @@ export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | '
       {page === 'tenant' && <PlatformTenant />}
       {page === 'storage' && <PlatformStorage storage={storage} />}
       {page === 'payments' && <PaymentOrders endpoint={path + '/orders'} email={user.email} />}
+      {page === 'attention' && <PlatformAttention />}
+      {page === 'activity' && <PlatformActivity />}
       {page === 'overview' && <>
       <PageHeader title="Dashboard platform" />
       <div className="grid gap-3 sm:grid-cols-3">

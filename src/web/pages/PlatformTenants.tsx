@@ -5,6 +5,7 @@ import { PLANS, type Order, type Plan } from '../../shared/plans'
 import { api } from '../lib/api'
 import { formatBytes, formatDateTime, formatRupiah } from '../lib/format'
 import { Button, Empty, Failed, Input, Loading, PageHeader, useAction } from '../ui'
+import { ManagedDriveAssignment, MediaStorage } from './PlatformStorage'
 import { orderStatus } from './Plans'
 
 const path = '/api/platform/portal/tenants'
@@ -19,6 +20,7 @@ type Tenant = {
   overrideBytes: number | null
   planBytes: number
   screens: number
+  managedDrive: string | null
   usedBytes: number
 }
 type Detail = {
@@ -102,6 +104,8 @@ export function PlatformTenant() {
             <Button disabled={busy || tenant.overrideBytes === null} onClick={() => saveQuota(null)}>Gunakan kuota paket</Button>
           </div>
         </form>
+        <ManagedDriveAssignment key={tenant.id + ':' + tenant.managedDrive}
+          current={tenant.managedDrive} endpoint={endpoint + '/managed-drive'} />
       </section>
       <section className={card + ' grid content-start gap-2'}>
         <h2 className="font-semibold">Layar</h2>
@@ -120,14 +124,15 @@ export function PlatformTenant() {
       </section>
       <section className={card + ' grid content-start gap-2'}>
         <h2 className="font-semibold">Riwayat tindakan</h2>
-        {!audit.length ? <p className="text-sm text-muted">Belum ada perubahan kuota atau keputusan pembayaran.</p> :
+        {!audit.length ? <p className="text-sm text-muted">Belum ada perubahan penyimpanan atau keputusan pembayaran.</p> :
           <ul className="grid gap-2">{audit.map(event => <li key={event.id} className="text-sm">
             <p>{event.action === 'billing.paid' ? 'Pembayaran dikonfirmasi'
-              : event.action === 'billing.rejected' ? 'Pembayaran ditolak' : 'Kuota diperbarui'}</p>
+              : event.action === 'billing.rejected' ? 'Pembayaran ditolak' : event.action === 'storage.assignment_updated' ? 'Drive terkelola diperbarui' : 'Kuota diperbarui'}</p>
             {event.action === 'storage.quota_updated' && <p className="text-xs text-muted">{quotaChange(event.detail)}</p>}
             <p className="text-xs text-muted">{event.actor} · {formatDateTime(event.createdAt)}</p>
           </li>)}</ul>}
       </section>
     </div>
+    <MediaStorage key={tenant.id} endpoint={endpoint + '/media-storage'} />
   </div>
 }

@@ -126,14 +126,14 @@ app.get('/overview', async (c) => {
 })
 
 const TENANT_COLUMNS = `
-  t.id,t.name,t.plan,t.plan_expires_at AS planExpiresAt,l.limit_bytes AS overrideBytes,
+  t.id,t.name,t.plan,(SELECT account FROM tenant_managed_drive WHERE tenant=t.id) AS managedDrive,t.plan_expires_at AS planExpiresAt,l.limit_bytes AS overrideBytes,
   ${storagePlanLimit} AS planBytes,
   (SELECT COUNT(*) FROM devices WHERE tenant_id=t.id) AS screens,
   (SELECT COALESCE(SUM(size),0) FROM media WHERE tenant_id=t.id) AS usedBytes`
 
 type TenantRow = {
   id: string; name: string; plan: string; planExpiresAt: number | null
-  overrideBytes: number | null; planBytes: number; screens: number; usedBytes: number
+  managedDrive: string | null; overrideBytes: number | null; planBytes: number; screens: number; usedBytes: number
 }
 
 app.get('/tenants', async (c) => {
@@ -171,7 +171,7 @@ app.get('/tenants/:id', async (c) => {
     db.prepare(`SELECT id,plan,months,amount,status,claimed_at AS claimedAt,created_at AS createdAt FROM orders
       WHERE tenant_id=? ORDER BY created_at DESC LIMIT 10`).bind(id).all(),
     db.prepare(`SELECT id,user_name AS actor,action,detail,created_at AS createdAt FROM audit_logs
-      WHERE tenant_id=? AND action IN ('storage.quota_updated','billing.paid','billing.rejected')
+      WHERE tenant_id=? AND action IN ('storage.quota_updated','storage.assignment_updated','billing.paid','billing.rejected')
       ORDER BY created_at DESC,id LIMIT 20`).bind(id).all(),
     db.prepare(`SELECT
       COALESCE(SUM(CASE WHEN r2_key IS NOT NULL THEN size ELSE 0 END),0) AS r2Bytes,
@@ -201,6 +201,56 @@ app.put('/tenants/:id/quota', async (c) => {
       : db.prepare(`INSERT INTO tenant_storage_limits (tenant_id,limit_bytes) VALUES (?,?)
         ON CONFLICT(tenant_id) DO UPDATE SET limit_bytes=excluded.limit_bytes`).bind(tenant, bytes),
   ])
+  return c.json({ ok: true })
+})
+
+app.get('/tenants/:id/media-storage', async (c) => {
+  await portalUser(c)
+  const page = z.coerce.number().int().min(0).max(100000).safeParse(c.req.query('page') ?? 0)
+  if (!page.success) throw fail(400, 'Halaman media tidak valid')
+  const size = 20
+  const { results } = await c.env.DB.prepare(`
+    SELECT id,title,size,CASE WHEN drive_account IS NOT NULL THEN 'drive' WHEN r2_key IS NOT NULL THEN 'r2' END AS source,
+      drive_file IS NOT NULL AS hasDrive,r2_key IS NOT NULL AS hasR2
+    FROM media WHERE tenant_id=? AND kind='file' AND status='ready'
+    ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).bind(c.req.param('id'), size + 1, page.data * size).all()
+  return c.json({ items: results.slice(0, size), hasMore: results.length > size })
+})
+
+app.get('/storage/accounts', async (c) => {
+  await portalUser(c)
+  const { results } = await c.env.DB.prepare(`
+    SELECT a.id,a.label,a.status,a.quota_limit_bytes AS quotaBytes,a.quota_used_bytes AS usedBytes,
+      a.quota_checked_at AS checkedAt,
+      (SELECT COUNT(*) FROM tenant_managed_drive WHERE account=a.id) AS assignedTenants,
+      (SELECT COALESCE(SUM(size),0) FROM media WHERE drive_account=a.id AND kind='file'
+        AND status='ready' AND drive_file IS NOT NULL) AS mediaBytes
+    FROM storage_accounts a WHERE a.platform_managed=1 AND a.provider='gdrive'
+    ORDER BY a.priority,a.label,a.id`).all()
+  return c.json(results)
+})
+
+app.put('/tenants/:id/managed-drive', async (c) => {
+  const actor = await portalUser(c)
+  const { account } = await readBody(c, z.object({ account: z.string().length(16).nullable() }))
+  const tenant = c.req.param('id')
+  const db = c.env.DB
+  if (!await db.prepare('SELECT 1 FROM tenants WHERE id=?').bind(tenant).first())
+    throw fail(404, 'Tenant tidak ditemukan')
+  const previous = '(SELECT account FROM tenant_managed_drive WHERE tenant=t.id)'
+  const eligible = "SELECT id FROM storage_accounts WHERE id=? AND platform_managed=1 AND provider='gdrive' AND status='active'"
+  const [, saved] = await db.batch([
+    db.prepare(`INSERT INTO audit_logs (id,tenant_id,user_id,user_name,action,detail,created_at)
+      SELECT ?,t.id,?,?,'storage.assignment_updated',json_object('before',${previous},'after',?),?
+      FROM tenants t WHERE t.id=? AND ${previous} IS NOT ? AND (? IS NULL OR EXISTS (${eligible}))`)
+      .bind(newId(), actor.id, actor.name, account, Date.now(), tenant, account, account, account),
+    account === null
+      ? db.prepare('DELETE FROM tenant_managed_drive WHERE tenant=?').bind(tenant)
+      : db.prepare(`INSERT INTO tenant_managed_drive (tenant,account)
+        SELECT ?,id FROM (${eligible}) WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?)
+        ON CONFLICT(tenant) DO UPDATE SET account=excluded.account`).bind(tenant, account, tenant),
+  ])
+  if (account !== null && !saved.meta.changes) throw fail(409, 'Pilih akun Drive terkelola yang aktif')
   return c.json({ ok: true })
 })
 

@@ -129,3 +129,45 @@ it('uses platform credentials for cross-tenant quota and payment actions and rec
   expect(db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE tenant_id='other'").get()?.count).toBe(2)
   expect(db.prepare("SELECT plan FROM tenants WHERE id='t'").get()?.plan).not.toBe('pro')
 })
+
+it('lists only managed Drive accounts and audits valid assignment changes without rewriting media', async () => {
+  const password = 'portal-storage-password'
+  const secret = 'JBSWY3DPEHPK3PXP'
+  db.prepare('UPDATE users SET password_hash=?,totp_secret=?,totp_enabled=1 WHERE id=?')
+    .run(await hashPassword(password), secret, 'op')
+  db.exec(`INSERT INTO storage_accounts
+    (id,provider,provider_subject,label,encrypted_refresh_token,status,platform_managed,created_at,updated_at)
+    VALUES ('managed000000001','gdrive','first','Managed','secret','active',1,0,0),
+      ('managed000000002','gdrive','second','Reconnect','secret','reauth_required',1,0,0),
+      ('private000000001','gdrive','third','Private','secret','active',0,0,0);
+    INSERT INTO media (id,tenant_id,kind,title,status,size,r2_key,drive_account,drive_file,created_at)
+    VALUES ('m','other','file','Naya','ready',123,'r2','managed000000001','drive',0)`)
+  const request = (path: string, method: string, cookie = '', body?: object) => platform.request(origin + path, {
+    method,
+    headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }, env)
+  expect((await request('/storage/accounts', 'GET', 'adcast_session=one')).status).toBe(401)
+  const signed = await request('/login', 'POST', '', {
+    email: 'op@example.org', password, code: await totpAt(secret, Math.floor(Date.now() / 30_000)),
+  })
+  const cookie = signed.headers.get('set-cookie')!.split(';')[0]
+  const assign = (account: string | null) => request('/tenants/other/managed-drive', 'PUT', cookie, { account })
+  expect((await assign('private000000001')).status).toBe(409)
+  expect((await assign('managed000000002')).status).toBe(409)
+  expect((await assign('managed000000001')).status).toBe(200)
+  expect((await assign('managed000000001')).status).toBe(200)
+  const accounts = await (await request('/storage/accounts', 'GET', cookie)).json()
+  expect(accounts).toMatchObject([
+    { id: 'managed000000001', mediaBytes: 123, assignedTenants: 1 },
+    { id: 'managed000000002', status: 'reauth_required' },
+  ])
+  expect(JSON.stringify(accounts)).not.toContain('secret')
+  expect((await assign(null)).status).toBe(200)
+  const location = await (await request('/tenants/other/media-storage', 'GET', cookie)).json()
+  expect(location).toMatchObject({ items: [{ title: 'Naya', source: 'drive', hasDrive: 1, hasR2: 1 }] })
+  expect(db.prepare("SELECT detail FROM audit_logs WHERE tenant_id='other' ORDER BY rowid").all()).toEqual([
+    { detail: '{"before":null,"after":"managed000000001"}' },
+    { detail: '{"before":"managed000000001","after":null}' },
+  ])
+})

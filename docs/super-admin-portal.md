@@ -22,4 +22,6 @@ Jalankan migrasi sesi platform di QA dan uji login dengan akun yang mempunyai ka
 
 ## Status implementasi
 
-Tahap 2 menambahkan halaman Tenant dan Pembayaran pada portal. Detail tenant menampilkan paket, kuota, layar, sepuluh pembayaran terbaru, dan riwayat keputusan pembayaran serta perubahan kuota. Kuota khusus dan keputusan pembayaran dicatat pada tenant sasaran dengan identitas operator. Portal menggunakan aturan pembayaran yang sama dengan alur sebelumnya. Tahap 3 tetap mencakup Storage Manager, kesehatan koneksi, dan penetapan Drive.
+Tahap 2 menambahkan halaman Tenant dan Pembayaran pada portal. Detail tenant menampilkan paket, kuota, layar, sepuluh pembayaran terbaru, dan riwayat keputusan pembayaran serta perubahan kuota. Kuota khusus dan keputusan pembayaran dicatat pada tenant sasaran dengan identitas operator. Portal menggunakan aturan pembayaran yang sama dengan alur sebelumnya.
+
+Tahap 3 menambahkan Storage Manager di `/admin/penyimpanan`. Portal menampilkan volume media per penyedia, status Drive terkelola, kuota yang terakhir dilaporkan Google, dan jumlah tenant yang ditetapkan per akun. Detail tenant menampilkan sumber tayang berdasarkan catatan media dan indikator salinan R2. Penetapan Drive untuk unggahan baru hanya menerima akun terkelola aktif. Perubahan dicatat pada tenant sasaran. Alur sambung dan sambung ulang OAuth masih memakai Storage Manager yang sudah tersedia.

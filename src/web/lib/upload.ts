@@ -134,6 +134,7 @@ async function containerMime(file: Blob): Promise<'video/mp4' | 'video/webm' | n
   return null
 }
 
+export type UploadStorage = 'auto' | 'drive' | 'r2'
 export type UploadStage = { stage: 'checking' | 'converting' | 'uploading'; progress: number }
 
 export async function uploadVideo(
@@ -141,6 +142,7 @@ export async function uploadVideo(
   title: string,
   source: 'upload' | 'gdrive' | 'dropbox' | 'onedrive',
   onStage: (s: UploadStage) => void,
+  storage: UploadStorage = 'r2',
 ): Promise<void> {
   onStage({ stage: 'checking', progress: 0 })
   let data = file
@@ -167,6 +169,7 @@ export async function uploadVideo(
     width: probe.width,
     height: probe.height,
     source,
+    storage,
   })
 
   try {

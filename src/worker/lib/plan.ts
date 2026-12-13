@@ -1,15 +1,15 @@
 import { effectivePlan, PLANS, type Plan, type PlanRules } from '../../shared/plans'
 import { fail, type Ctx } from '../env'
 
-export type TenantPlan = { id: Plan; rules: PlanRules; expiresAt: number | null }
+export type TenantPlan = { id: Plan; rules: PlanRules; expiresAt: number | null; storageOverride: number | null }
 
 export async function tenantPlan(db: D1Database, tenantId: string, now = Date.now()): Promise<TenantPlan> {
   const row = await db
-    .prepare('SELECT plan, plan_expires_at FROM tenants WHERE id = ?')
+    .prepare('SELECT plan, plan_expires_at, limit_bytes FROM tenants LEFT JOIN tenant_storage_limits ON tenant_id=tenants.id WHERE tenants.id = ?')
     .bind(tenantId)
-    .first<{ plan: string; plan_expires_at: number | null }>()
+    .first<{ plan: string; plan_expires_at: number | null; limit_bytes: number | null }>()
   const id = effectivePlan(row?.plan ?? 'free', row?.plan_expires_at ?? null, now)
-  return { id, rules: PLANS[id], expiresAt: id === 'free' ? null : (row?.plan_expires_at ?? null) }
+  return { id, storageOverride: row?.limit_bytes ?? null, rules: row?.limit_bytes == null ? PLANS[id] : { ...PLANS[id], maxStorage: row.limit_bytes }, expiresAt: id === 'free' ? null : (row?.plan_expires_at ?? null) }
 }
 
 const COUNTED = {

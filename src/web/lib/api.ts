@@ -47,6 +47,7 @@ export type Me = {
     planExpiresAt: number | null
     purgeAt: number | null
     limits: PlanRules
+    storageOverride?: number | null
     brandColor: string
     logoUrl: string | null
     alertThreshold: number
@@ -55,6 +56,9 @@ export type Me = {
   permissions: Permission[]
   tenants: { id: string; name: string }[]
   platformAdmin: boolean
+  storageAdmin: boolean
+  driveUpload: boolean
+  managedStorageAdmin: boolean
   billing: boolean
   push: { publicKey: string | null }
   integrations: {
@@ -107,6 +111,7 @@ export type Media = {
   width: number | null
   height: number | null
   hasThumb: number
+  storage?: 'drive' | 'r2' | null
   error: string | null
   startDate: string | null
   endDate: string | null
@@ -154,7 +159,7 @@ const get = <T,>(path: string) => () => api<T>('GET', path)
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: get<Me>('/api/auth/me'), retry: false, staleTime: 60_000 })
 export const useAuthConfig = () =>
-  useQuery({ queryKey: ['auth-config'], queryFn: get<{ google: boolean }>('/api/auth/config'), staleTime: 60_000 })
+  useQuery({ queryKey: ['auth-config'], queryFn: get<{ google: boolean; signup?: boolean }>('/api/auth/config'), staleTime: 60_000 })
 export const useBranches = () => useQuery({ queryKey: ['branches'], queryFn: get<Branch[]>('/api/branches') })
 export const useGroups = () => useQuery({ queryKey: ['groups'], queryFn: get<Group[]>('/api/groups') })
 export const useMedia = () =>

@@ -128,7 +128,7 @@ app.post('/orders/:id/cancel', requirePerm('settings'), async (c) => {
   return c.json({ ok: true })
 })
 
-const requirePlatformAdmin = createMiddleware<AppEnv>(async (c, next) => {
+export const requirePlatformAdmin = createMiddleware<AppEnv>(async (c, next) => {
   const user = await c.env.DB.prepare('SELECT email FROM users WHERE id = ?')
     .bind(c.get('auth').userId)
     .first<{ email: string }>()

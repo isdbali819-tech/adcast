@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS stage_google_owners (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE
+);

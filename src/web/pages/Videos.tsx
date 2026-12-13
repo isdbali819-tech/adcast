@@ -10,7 +10,7 @@ import { SlideDialog } from '../SlideDialog'
 import { api, can, useMe, useMedia, type Media } from '../lib/api'
 import { CloudImport } from '../lib/cloud'
 import { formatBytes, formatDate, formatDay, formatDuration } from '../lib/format'
-import { isImageFile, probeImageLink, probeLink, uploadImage, uploadVideo, type UploadStage } from '../lib/upload'
+import { isImageFile, probeImageLink, probeLink, uploadImage, uploadVideo, type UploadStage, type UploadStorage } from '../lib/upload'
 import { Button, cx, Empty, Failed, FormError, Input, Loading, Modal, PageHeader, useAction, useToast } from '../ui'
 
 type Job = { id: number; name: string; stage: UploadStage | { stage: 'fetching'; progress: number }; error?: string }
@@ -35,6 +35,7 @@ export default function Videos() {
   const toast = useToast()
   const { run } = useAction()
   const fileInput = useRef<HTMLInputElement>(null)
+  const [storage, setStorage] = useState<UploadStorage>('auto')
   const [jobs, setJobs] = useState<Job[]>([])
   const [youtubeOpen, setYoutubeOpen] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
@@ -59,7 +60,7 @@ export default function Videos() {
           patch({ stage: { stage: 'uploading', progress: 0.5 } })
           await uploadImage(blob, title || 'Foto')
         } else {
-          await uploadVideo(blob, title || 'Video', source, (stage) => patch({ stage }))
+          await uploadVideo(blob, title || 'Video', source, (stage) => patch({ stage }), me.data?.driveUpload ? storage : 'r2')
         }
         setJobs((list) => list.filter((j) => j.id !== id))
         toast(`"${name}" siap ditayangkan`)
@@ -128,6 +129,18 @@ export default function Videos() {
         }
       />
 
+      {stores && mayManage && me.data?.driveUpload && (
+        <label className="mb-5 flex flex-wrap items-center gap-3">
+          Penyimpanan upload video
+          <select className="rounded-md border border-line bg-surface px-3 py-2" value={storage}
+            onChange={(event) => setStorage(event.target.value as UploadStorage)}>
+            <option value="auto">Otomatis · Drive lalu R2</option>
+            <option value="drive">Google Drive</option>
+            <option value="r2">Cloudflare R2</option>
+          </select>
+        </label>
+      )}
+
       {!stores && (
         <p className="mb-6 rounded-md border border-line bg-surface px-4 py-3">
           Upload video dan foto dari komputer, Google Drive, Dropbox, dan OneDrive tersedia mulai paket Pro.{' '}
@@ -189,7 +202,7 @@ export default function Videos() {
           {items.map((m) => {
             const thumb = thumbUrl(m)
             const failed = m.status === 'failed'
-            const locked = m.kind === 'file' && !stores
+            const locked = m.kind === 'file' && !stores && me.data?.tenant.storageOverride == null
             const image = isImageMime(m.mime)
             return (
               <li key={m.id} className="grid content-start gap-2">
@@ -222,6 +235,7 @@ export default function Videos() {
                     <p className="text-sm text-muted">
                       {SOURCE_LABEL[m.source] ?? m.source}
                       {m.kind === 'file' && `, ${formatBytes(m.size)}`}
+                      {m.storage && (m.storage === 'drive' ? ' · Tersimpan di Drive' : ' · Tersimpan di R2')}
                       {m.height ? `, ${m.height}p` : ''}
                     </p>
                   )}

@@ -1,3 +1,4 @@
+import { streamDriveMedia, type DriveMedia } from '../lib/drive-media'
 import { Hono } from 'hono'
 import type { PrayerConfig } from '../../shared/prayer'
 import { TIMEZONES, type OpeningHours, type Timezone } from '../../shared/types'
@@ -177,10 +178,12 @@ mediaFiles.get('/:id/thumb', async (c) =>
 mediaFiles.get('/:id', async (c) => {
   const tenantId = await tenantOf(c)
   const row = await c.env.DB.prepare(
-    "SELECT r2_key FROM media WHERE id = ? AND tenant_id = ? AND status = 'ready' AND kind = 'file'",
+    "SELECT id,tenant_id,title,mime,size,r2_key,drive_account,drive_file,status,NULL AS drive_session FROM media WHERE id = ? AND tenant_id = ? AND status = 'ready' AND kind = 'file'",
   )
     .bind(c.req.param('id'), tenantId)
-    .first<{ r2_key: string }>()
+    .first<DriveMedia & { r2_key: string | null }>()
   if (!row) throw fail(404, 'Video tidak ditemukan')
+  if (row.drive_account) return streamDriveMedia(c,row)
+  if (!row.r2_key) throw fail(404,'Video tidak ditemukan')
   return serve(c, row.r2_key, 'private, max-age=31536000, immutable')
 })

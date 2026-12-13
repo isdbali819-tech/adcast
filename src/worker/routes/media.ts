@@ -5,6 +5,8 @@ import { IMAGE_SECONDS, UPLOAD_PART_SIZE } from '../../shared/types'
 import { audit, fail, readBody, type AppEnv, type Bindings, type Ctx } from '../env'
 import { newId } from '../lib/crypto'
 import { assertRoom } from '../lib/plan'
+import { finishDriveUpload, putDrivePart, startDriveUpload, trashDriveMedia, withDriveLease, type DriveMedia } from '../lib/drive-media'
+import { storageUsage, tenantStorageLimit } from '../lib/storage-quota'
 import { requireAuth, requirePerm } from '../session'
 
 const app = new Hono<AppEnv>()
@@ -15,7 +17,10 @@ const key = (tenantId: string, mediaId: string) => `t/${tenantId}/m/${mediaId}`
 export const thumbKey = (tenantId: string, mediaId: string) => `t/${tenantId}/thumb/${mediaId}`
 
 const COLUMNS = `id, kind, title, status, source, youtube_id AS youtubeId, url, mime, size, duration, width, height,
-  has_thumb AS hasThumb, error, start_date AS startDate, end_date AS endDate, created_at AS createdAt`
+  has_thumb AS hasThumb, CASE
+    WHEN EXISTS (SELECT 1 FROM tenant_managed_drive WHERE tenant=media.tenant_id)
+      OR EXISTS (SELECT 1 FROM storage_accounts WHERE id=media.drive_account AND platform_managed=1) THEN NULL
+    WHEN drive_account IS NOT NULL THEN 'drive' WHEN r2_key IS NOT NULL THEN 'r2' ELSE NULL END AS storage, error, start_date AS startDate, end_date AS endDate, created_at AS createdAt`
 
 app.get('/', async (c) => {
   const { tenantId } = c.get('auth')
@@ -56,42 +61,60 @@ app.post('/uploads', requirePerm('media'), async (c) => {
       width: z.number().int().positive().nullable(),
       height: z.number().int().positive().nullable(),
       source: z.enum(['upload', 'gdrive', 'dropbox', 'onedrive']).default('upload'),
+      storage: z.enum(['drive','r2','auto']).default('r2'),
     }),
   )
   await assertQuota(c, body.size)
   const a = c.get('auth')
   const id = newId()
+  const enabled = c.env.DRIVE_HYBRID_ENABLED === '1' && c.env.DRIVE_CLIENT_ID && c.env.DRIVE_CLIENT_SECRET && c.env.DRIVE_KEY
+  const managed = await c.env.DB.prepare('SELECT account FROM tenant_managed_drive WHERE tenant=?')
+    .bind(a.tenantId).first<{account: string}>()
+  const preference = managed ? 'auto' : body.storage
+  if (preference==='drive' && !enabled) throw fail(409,'Upload Drive belum tersedia')
+  if (enabled && preference!=='r2') {
+    try {
+      if (await startDriveUpload(c, id, body, managed?.account ?? null)) return c.json({id,partSize:UPLOAD_PART_SIZE, ...(managed ? {} : { storage: 'drive' })})
+    } catch (error) {
+      if (preference==='drive' || await c.env.DB.prepare('SELECT 1 FROM media WHERE id=?').bind(id).first()) throw error
+    }
+    if (preference==='drive') throw fail(409,'Akun Drive tenant tidak aktif atau kuotanya tidak cukup')
+  }
   const upload = await c.env.MEDIA.createMultipartUpload(key(a.tenantId, id), {
     httpMetadata: { contentType: body.mime },
   })
-  await c.env.DB.prepare(
-    `INSERT INTO media (id, tenant_id, kind, title, status, source, r2_key, upload_id, mime, size, duration, width, height, created_by, created_at)
-     VALUES (?, ?, 'file', ?, 'uploading', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(
-      id,
-      a.tenantId,
-      body.title,
-      body.source,
-      upload.key,
-      upload.uploadId,
-      body.mime,
-      body.size,
-      body.duration,
-      body.width,
-      body.height,
-      a.userId,
-      Date.now(),
-    )
-    .run()
+  let reserved
+  try {
+    reserved = await c.env.DB.prepare(
+      `INSERT INTO media (id, tenant_id, kind, title, status, source, r2_key, upload_id, mime, size, duration, width, height, created_by, created_at)
+       SELECT ?, ?, 'file', ?, 'uploading', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE ${storageUsage}+? <= ${tenantStorageLimit}`,
+    ).bind(id, a.tenantId, body.title, body.source, upload.key, upload.uploadId, body.mime,
+      body.size, body.duration, body.width, body.height, a.userId, Date.now(),
+      a.tenantId, body.size, Date.now(), a.tenantId).run()
+  } catch (error) {
+    await upload.abort().catch(() => {})
+    throw error
+  }
+  if (!reserved.meta.changes) {
+    await upload.abort().catch(() => {})
+    throw fail(413, 'Kuota penyimpanan tenant tidak cukup untuk video ini')
+  }
   return c.json({ id, partSize: UPLOAD_PART_SIZE })
 })
 
-type UploadRow = { r2_key: string; upload_id: string; size: number; title: string }
+type UploadRow = Omit<DriveMedia,'drive_account'> & {
+  drive_account: string | null; r2_key: string; upload_id: string; status: string; platform_managed: number
+}
+function driveBacked(row: UploadRow): row is UploadRow & DriveMedia {
+  return row.drive_account !== null
+}
 
 async function pendingUpload(c: Ctx): Promise<UploadRow> {
   const row = await c.env.DB.prepare(
-    "SELECT r2_key, upload_id, size, title FROM media WHERE id = ? AND tenant_id = ? AND status = 'uploading'",
+    `SELECT id,tenant_id,r2_key,upload_id,mime,size,title,status,drive_account,drive_file,drive_session,
+      EXISTS (SELECT 1 FROM storage_accounts WHERE id=media.drive_account AND platform_managed=1) AS platform_managed
+      FROM media WHERE id=? AND tenant_id=? AND status='uploading'`,
   )
     .bind(c.req.param('id'), c.get('auth').tenantId)
     .first<UploadRow>()
@@ -103,7 +126,13 @@ app.put('/uploads/:id/parts/:n', requirePerm('media'), async (c) => {
   const n = Number(c.req.param('n'))
   if (!Number.isInteger(n) || n < 1 || n > 10_000) throw fail(400, 'Bagian tidak valid')
   const row = await pendingUpload(c)
+  const length = Number(c.req.header('Content-Length'))
+  if (length>UPLOAD_PART_SIZE) throw fail(413,'Ukuran bagian tidak valid')
   const data = await c.req.arrayBuffer()
+  if (driveBacked(row)) {
+    await withDriveLease(c.env,row,async()=>putDrivePart(c.env,row,n,data))
+    return c.json({ partNumber: n, etag: row.platform_managed ? `${row.id}-${n}` : 'drive' })
+  }
   if (!data.byteLength || data.byteLength > UPLOAD_PART_SIZE) throw fail(413, 'Ukuran bagian tidak valid')
   const upload = c.env.MEDIA.resumeMultipartUpload(row.r2_key, row.upload_id)
   const part = await upload.uploadPart(n, data)
@@ -124,6 +153,11 @@ app.post('/uploads/:id/complete', requirePerm('media'), async (c) => {
   )
   const row = await pendingUpload(c)
   const id = c.req.param('id')
+  if (driveBacked(row)) {
+    await withDriveLease(c.env,row,async lease=>finishDriveUpload(c.env,row,lease,looksLikeVideo))
+    audit(c,'media.uploaded',{title:row.title})
+    return c.json({ ok:true })
+  }
   const upload = c.env.MEDIA.resumeMultipartUpload(row.r2_key, row.upload_id)
 
   const reject = async (reason: string) => {
@@ -155,6 +189,14 @@ app.post('/uploads/:id/complete', requirePerm('media'), async (c) => {
 
 app.delete('/uploads/:id', requirePerm('media'), async (c) => {
   const row = await pendingUpload(c)
+  if (driveBacked(row)) {
+    await withDriveLease(c.env,row,async lease=>{
+      await trashDriveMedia(c.env,row)
+      await c.env.DB.prepare("DELETE FROM media WHERE id=? AND tenant_id=? AND status='uploading' AND drive_lease=?")
+        .bind(row.id,row.tenant_id,lease).run()
+    })
+    return c.json({ok:true})
+  }
   await c.env.MEDIA.resumeMultipartUpload(row.r2_key, row.upload_id)
     .abort()
     .catch(() => {})
@@ -186,13 +228,24 @@ app.put('/images', requirePerm('media'), async (c) => {
 
   const a = c.get('auth')
   const id = newId()
-  await c.env.MEDIA.put(key(a.tenantId, id), data, { httpMetadata: { contentType: mime } })
-  await c.env.DB.prepare(
+  const storageKey = key(a.tenantId, id)
+  const reserved = await c.env.DB.prepare(
     `INSERT INTO media (id, tenant_id, kind, title, status, source, r2_key, mime, size, duration, width, height, created_by, created_at)
-     VALUES (?, ?, 'file', ?, 'ready', 'upload', ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(id, a.tenantId, meta.data.title, key(a.tenantId, id), mime, data.byteLength, IMAGE_SECONDS, meta.data.width, meta.data.height, a.userId, Date.now())
-    .run()
+     SELECT ?, ?, 'file', ?, 'uploading', 'upload', ?, ?, ?, ?, ?, ?, ?, ?
+     WHERE ${storageUsage}+? <= ${tenantStorageLimit}`,
+  ).bind(id, a.tenantId, meta.data.title, storageKey, mime, data.byteLength, IMAGE_SECONDS,
+    meta.data.width, meta.data.height, a.userId, Date.now(), a.tenantId, data.byteLength, Date.now(), a.tenantId).run()
+  if (!reserved.meta.changes) throw fail(413, 'Kuota penyimpanan tenant tidak cukup untuk foto ini')
+  try {
+    await c.env.MEDIA.put(storageKey, data, { httpMetadata: { contentType: mime } })
+    const ready = await c.env.DB.prepare("UPDATE media SET status='ready' WHERE id=? AND tenant_id=? AND status='uploading'")
+      .bind(id,a.tenantId).run()
+    if (!ready.meta.changes) throw fail(409, 'Unggahan foto dibatalkan')
+  } catch (error) {
+    await c.env.MEDIA.delete(storageKey).catch(() => {})
+    await c.env.DB.prepare("DELETE FROM media WHERE id=? AND tenant_id=? AND status='uploading'").bind(id,a.tenantId).run()
+    throw error
+  }
   audit(c, 'media.uploaded', { title: meta.data.title })
   return c.json({ id })
 })
@@ -341,9 +394,9 @@ app.patch('/:id', requirePerm('media'), async (c) => {
 app.delete('/:id', requirePerm('media'), async (c) => {
   const { tenantId } = c.get('auth')
   const id = c.req.param('id')
-  const row = await c.env.DB.prepare('SELECT title, r2_key, upload_id FROM media WHERE id = ? AND tenant_id = ?')
+  const row = await c.env.DB.prepare('SELECT id,tenant_id,title,r2_key,upload_id,mime,size,status,drive_account,drive_file,drive_session FROM media WHERE id=? AND tenant_id=?')
     .bind(id, tenantId)
-    .first<{ title: string; r2_key: string | null; upload_id: string | null }>()
+    .first<UploadRow>()
   if (!row) throw fail(404, 'Video tidak ditemukan')
   const inSchedule = await c.env.DB.prepare(
     "SELECT name FROM schedules WHERE tenant_id = ? AND content_type = 'media' AND content_id = ? LIMIT 1",
@@ -352,6 +405,15 @@ app.delete('/:id', requirePerm('media'), async (c) => {
     .first<{ name: string }>()
   if (inSchedule) throw fail(409, `Video masih dipakai jadwal "${inSchedule.name}"`)
 
+  if (driveBacked(row)) {
+    await withDriveLease(c.env,row,async lease=>{
+      await c.env.MEDIA.delete(thumbKey(tenantId,id))
+      await trashDriveMedia(c.env,row)
+      await c.env.DB.prepare('DELETE FROM media WHERE id=? AND tenant_id=? AND drive_lease=?').bind(id,tenantId,lease).run()
+    })
+    audit(c,'media.deleted',{title:row.title})
+    return c.json({ok:true})
+  }
   if (row.r2_key && row.upload_id) {
     await c.env.MEDIA.resumeMultipartUpload(row.r2_key, row.upload_id)
       .abort()

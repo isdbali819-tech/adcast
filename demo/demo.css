@@ -1,0 +1,3 @@
+@import '../src/web/app.css';
+@source '../src/web/pages/Storage.tsx';
+@source '../src/web/ui.tsx';

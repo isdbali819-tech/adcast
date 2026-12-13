@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { api, useAuthConfig } from '../lib/api'
 import { Button, FormError, Input } from '../ui'
 
 const OAUTH_ERRORS: Record<string, string> = {
   google_dibatalkan: 'Masuk dengan Google dibatalkan. Silakan coba lagi.',
   google_gagal: 'Google tidak bisa memverifikasi akun Anda. Pastikan email Google sudah terverifikasi.',
+  pendaftaran_ditutup: 'Akun Google ini belum terdaftar di lingkungan uji. Gunakan akun pilot.',
   tanpa_usaha: 'Akun ini tidak terhubung ke usaha mana pun. Minta admin usaha Anda untuk menambahkan Anda kembali.',
 }
 
@@ -52,6 +53,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   const google = config.data?.google === true
   const showEmailForm = step === 'form' && (withEmail || !google)
+
+  const signupAllowed = config.data?.signup !== false
+  if (mode === 'register' && !signupAllowed) return <Navigate to="/masuk" replace />
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.1fr]">
@@ -129,7 +133,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             )}
           </div>
 
-          {step === 'form' && (
+          {step === 'form' && (mode === 'register' || signupAllowed) && (
             <p className="mt-8 text-muted">
               {mode === 'login' ? 'Belum punya akun? ' : 'Sudah punya akun? '}
               <Link to={mode === 'login' ? '/daftar' : '/masuk'} className="font-semibold text-ink underline">

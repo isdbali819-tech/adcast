@@ -1,9 +1,11 @@
+import storageQuota from './routes/storage-quota'
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import type { AppEnv, Bindings } from './env'
-import { purgeLapsedUploads } from './lib/purge'
+import { purgeDriveUploads, purgeLapsedUploads } from './lib/purge'
 import admin from './routes/admin'
+import { storageRoutes } from './routes/storage'
 import announcements from './routes/announcements'
 import auth from './routes/auth'
 import billing from './routes/billing'
@@ -31,6 +33,8 @@ app.route('/api/ws', dashboardWs)
 app.route('/api/auth', auth)
 app.route('/api/media', media)
 app.route('/api/billing', billing)
+app.route('/api/storage', storageRoutes('production'))
+app.route('/api/platform/storage-quotas', storageQuota)
 app.route('/api', devices)
 app.route('/api', content)
 app.route('/api/announcements', announcements)
@@ -42,5 +46,6 @@ export default {
   fetch: app.fetch,
   scheduled(_event: ScheduledController, env: Bindings, ctx: ExecutionContext) {
     ctx.waitUntil(purgeLapsedUploads(env))
+    ctx.waitUntil(purgeDriveUploads(env))
   },
 } satisfies ExportedHandler<Bindings>

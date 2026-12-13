@@ -22,6 +22,8 @@ const Stats = lazy(() => import('./pages/Stats'))
 const ScreenStats = lazy(() => import('./pages/ScreenStats'))
 const Plans = lazy(() => import('./pages/Plans'))
 const Payments = lazy(() => import('./pages/Payments'))
+const Storage = lazy(() => import('./pages/Storage'))
+const TenantStorageQuotas = lazy(() => import('./pages/TenantStorageQuotas'))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -66,6 +68,8 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="pengaturan" element={<Settings />} />
                 <Route path="paket" element={<Plans />} />
                 <Route path="pembayaran" element={<Payments />} />
+                <Route path="storage" element={<Storage />} />
+                <Route path="kuota-tenant" element={<TenantStorageQuotas />} />
                 <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>

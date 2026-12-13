@@ -280,7 +280,7 @@ export class TenantHub extends DurableObject<Bindings> {
       .filter(({ device_id, desired }) => {
         if (!covered.has(device_id)) return true
         const stored = (JSON.parse(desired) as Cmd).items.some((i) => i.kind !== 'youtube' && !i.url)
-        return stored && plan.rules.maxStorage === 0
+        return stored && plan.rules.maxStorage === 0 && plan.storageOverride === null
       })
       .map((row) => row.device_id)
     if (stop.length) await this.control(stop, 'stop')

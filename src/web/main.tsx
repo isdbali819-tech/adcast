@@ -7,9 +7,10 @@ import { ApiError } from './lib/api'
 import { capturePairCode } from './lib/pairing'
 import { AuthPage } from './pages/Auth'
 import { Shell } from './Shell'
-import { PlatformDashboard, PlatformLogin } from './pages/PlatformPortal'
 import { ToastProvider } from './ui'
 
+const PlatformDashboard = lazy(() => import('./pages/PlatformPortal').then((module) => ({ default: module.PlatformDashboard })))
+const PlatformLogin = lazy(() => import('./pages/PlatformPortal').then((module) => ({ default: module.PlatformLogin })))
 const Player = lazy(() => import('./player/Player'))
 const Monitor = lazy(() => import('./pages/Monitor'))
 const Videos = lazy(() => import('./pages/Videos'))
@@ -56,6 +57,9 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/player" element={<Player />} />
               <Route path="/admin/masuk" element={<PlatformLogin />} />
               <Route path="/admin" element={<PlatformDashboard />} />
+              <Route path="/admin/tenant" element={<PlatformDashboard page="tenants" />} />
+              <Route path="/admin/tenant/:tenantId" element={<PlatformDashboard page="tenant" />} />
+              <Route path="/admin/pembayaran" element={<PlatformDashboard page="payments" />} />
               <Route path="/masuk" element={<AuthPage mode="login" />} />
               <Route path="/daftar" element={<AuthPage mode="register" />} />
               <Route element={<Shell />}>

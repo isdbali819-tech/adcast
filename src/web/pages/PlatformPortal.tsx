@@ -1,11 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, CreditCard, HardDrive, LogOut, ShieldCheck } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { lazy, useState, type FormEvent } from 'react'
+import { Link, Navigate, NavLink, useNavigate } from 'react-router'
 import { api, ApiError } from '../lib/api'
+import { PlatformTenant, PlatformTenants } from './PlatformTenants'
 import { formatBytes } from '../lib/format'
 import { Button, Failed, FormError, Input, Loading, PageHeader } from '../ui'
 
+const PaymentOrders = lazy(() => import('./Payments').then((module) => ({ default: module.PaymentOrders })))
 const path = '/api/platform/portal'
 const prefix = ['platform-portal']
 type PortalOverview = {
@@ -61,7 +63,7 @@ export function PlatformLogin() {
   </main>
 }
 
-export function PlatformDashboard() {
+export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | 'tenants' | 'tenant' | 'payments' }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
@@ -84,6 +86,7 @@ export function PlatformDashboard() {
     try {
       await api('POST', path + '/logout')
       qc.removeQueries({ queryKey: prefix })
+      qc.removeQueries({ queryKey: ['payment-orders', path + '/orders'] })
       navigate('/admin/masuk', { replace: true })
     } catch (error) {
       setLogoutError(error instanceof Error ? error.message : 'Tidak bisa keluar')
@@ -106,8 +109,23 @@ export function PlatformDashboard() {
       </div>
     </header>
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
-      <PageHeader title="Dashboard platform" />
+      <nav aria-label="Portal super admin" className="flex flex-wrap gap-2">
+        {[
+          ['/admin', 'Dashboard'],
+          ['/admin/tenant', 'Tenant'],
+          ['/admin/pembayaran', 'Pembayaran'],
+        ].map(([to, label]) => <NavLink key={to} to={to} end={to === '/admin'}
+          className={({ isActive }) => 'inline-flex min-h-11 items-center rounded-md px-4 text-sm font-semibold ' +
+            (isActive ? 'bg-brand text-on-brand' : 'border border-line bg-surface')}>
+          {label}
+        </NavLink>)}
+      </nav>
       {logoutError && <FormError message={logoutError} />}
+      {page === 'tenants' && <PlatformTenants />}
+      {page === 'tenant' && <PlatformTenant />}
+      {page === 'payments' && <PaymentOrders endpoint={path + '/orders'} email={user.email} />}
+      {page === 'overview' && <>
+      <PageHeader title="Dashboard platform" />
       <div className="grid gap-3 sm:grid-cols-3">
         {[
           { label: 'Tenant terdaftar', value: counts.tenants, Icon: Building2 },
@@ -134,6 +152,7 @@ export function PlatformDashboard() {
         </dl>
         <p className="text-xs text-muted">Perhitungan berdasarkan file media siap tayang yang tercatat di AdCast.</p>
       </section>
+      </>}
     </main>
   </div>
 }

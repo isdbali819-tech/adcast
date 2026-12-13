@@ -84,3 +84,48 @@ it('requires an independent platform session with password and a fresh authentic
   expect((await request('/overview', cookie)).status).toBe(401)
   expect((await productionAuth.request(origin + '/me', { headers: { Cookie: 'adcast_session=one' } }, env)).status).toBe(200)
 })
+
+it('uses platform credentials for cross-tenant quota and payment actions and records the actor', async () => {
+  const password = 'portal-operations-password'
+  const secret = 'JBSWY3DPEHPK3PXP'
+  const now = Date.now()
+  db.prepare('UPDATE users SET password_hash=?,totp_secret=?,totp_enabled=1 WHERE id=?')
+    .run(await hashPassword(password), secret, 'op')
+  db.prepare(`INSERT INTO orders
+    (id,tenant_id,plan,months,days,price,unique_code,amount,created_at,expires_at,claimed_at)
+    VALUES ('purchase','other','pro',1,30,100000,23,100023,?,?,?)`)
+    .run(now, now + 600000, now)
+  const tasks: Promise<unknown>[] = []
+  const request = (path: string, method: string, cookie = '', body?: object) => platform.request(origin + path, {
+    method,
+    headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }, env, { waitUntil(p: Promise<unknown>) { tasks.push(p) } } as ExecutionContext)
+
+  const tenantCookie = 'adcast_session=one'
+  expect((await request('/tenants', 'GET', tenantCookie)).status).toBe(401)
+  expect((await request('/tenants/other/quota', 'PUT', tenantCookie, { limitMiB: 50 })).status).toBe(401)
+  expect((await request('/orders/purchase/confirm', 'POST', tenantCookie)).status).toBe(401)
+
+  const code = await totpAt(secret, Math.floor(now / 30_000))
+  const signed = await request('/login', 'POST', '', { email: 'op@example.org', password, code })
+  expect(signed.status).toBe(200)
+  const cookie = signed.headers.get('set-cookie')!.split(';')[0]
+  const tenants = await request('/tenants?search=Other', 'GET', cookie)
+  expect(await tenants.json()).toMatchObject({ items: [{ id: 'other', name: 'Other' }], hasMore: false })
+  expect((await request('/tenants/other/quota', 'PUT', cookie, { limitMiB: 50 })).status).toBe(200)
+  expect((await request('/orders/purchase/confirm', 'POST', cookie)).status).toBe(200)
+  expect((await request('/orders/purchase/confirm', 'POST', cookie)).status).toBe(409)
+  await Promise.all(tasks)
+  const detail = await request('/tenants/other', 'GET', cookie)
+  expect(await detail.json()).toMatchObject({
+    tenant: { id: 'other', plan: 'pro', overrideBytes: 50 * 1024 ** 2 },
+    payments: [{ id: 'purchase', status: 'paid' }],
+    audit: expect.arrayContaining([
+      expect.objectContaining({ actor: 'Operator', action: 'billing.paid' }),
+      expect.objectContaining({ actor: 'Operator', action: 'storage.quota_updated' }),
+    ]),
+  })
+  expect(db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE tenant_id='other'").get()?.count).toBe(2)
+  expect(db.prepare("SELECT plan FROM tenants WHERE id='t'").get()?.plan).not.toBe('pro')
+})

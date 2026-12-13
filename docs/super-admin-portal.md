@@ -18,3 +18,8 @@ Kuota logis menghitung ukuran video satu kali. Untuk ringkasan per penyedia, sat
 ## Peluncuran
 
 Jalankan migrasi sesi platform di QA dan uji login dengan akun yang mempunyai kata sandi serta 2FA aktif. Verifikasi login tenant dan admin secara bersamaan, logout masing-masing, pencabutan akses, dan respons lintas tenant. Jalankan migrasi sebelum Worker baru menerima trafik. Dashboard tenant dan akses admin lama tetap tersedia selama tahap transisi.
+
+
+## Status implementasi
+
+Tahap 2 menambahkan halaman Tenant dan Pembayaran pada portal. Detail tenant menampilkan paket, kuota, layar, sepuluh pembayaran terbaru, dan riwayat keputusan pembayaran serta perubahan kuota. Kuota khusus dan keputusan pembayaran dicatat pada tenant sasaran dengan identitas operator. Portal menggunakan aturan pembayaran yang sama dengan alur sebelumnya. Tahap 3 tetap mencakup Storage Manager, kesehatan koneksi, dan penetapan Drive.

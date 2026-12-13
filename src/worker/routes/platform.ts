@@ -2,8 +2,10 @@ import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { fail, readBody, type AppEnv, type Ctx } from '../env'
-import { matchingTotpCounter, newToken, sha256, verifyPassword } from '../lib/crypto'
-import { isPlatformAdmin } from './billing'
+import { matchingTotpCounter, newId, newToken, sha256, verifyPassword } from '../lib/crypto'
+import { effectivePlan } from '../../shared/plans'
+import { storagePlanLimit } from '../lib/storage-quota'
+import { confirmPlatformOrder, isPlatformAdmin, listPlatformOrders, rejectPlatformOrder } from './billing'
 
 const app = new Hono<AppEnv>()
 const COOKIE = 'adcast_platform_session'
@@ -39,7 +41,7 @@ async function portalUser(c: Ctx) {
 
 app.use(async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
-  if (c.req.method === 'POST' && c.req.header('Origin') !== new URL(c.req.url).origin)
+  if (['POST', 'PUT'].includes(c.req.method) && c.req.header('Origin') !== new URL(c.req.url).origin)
     throw fail(403, 'Origin tidak valid')
   await next()
 })
@@ -122,5 +124,91 @@ app.get('/overview', async (c) => {
   ])
   return c.json({ user, counts, storage })
 })
+
+const TENANT_COLUMNS = `
+  t.id,t.name,t.plan,t.plan_expires_at AS planExpiresAt,l.limit_bytes AS overrideBytes,
+  ${storagePlanLimit} AS planBytes,
+  (SELECT COUNT(*) FROM devices WHERE tenant_id=t.id) AS screens,
+  (SELECT COALESCE(SUM(size),0) FROM media WHERE tenant_id=t.id) AS usedBytes`
+
+type TenantRow = {
+  id: string; name: string; plan: string; planExpiresAt: number | null
+  overrideBytes: number | null; planBytes: number; screens: number; usedBytes: number
+}
+
+app.get('/tenants', async (c) => {
+  await portalUser(c)
+  const filters = z.object({
+    search: z.string().trim().max(80).default(''),
+    page: z.coerce.number().int().min(0).max(100000).default(0),
+  }).safeParse({ search: c.req.query('search'), page: c.req.query('page') })
+  if (!filters.success) throw fail(400, 'Filter tenant tidak valid')
+  const { search, page } = filters.data
+  const now = Date.now()
+  const size = 30
+  const { results } = await c.env.DB.prepare(
+    `SELECT ${TENANT_COLUMNS} FROM tenants t LEFT JOIN tenant_storage_limits l ON l.tenant_id=t.id
+     WHERE instr(lower(t.name),lower(?))>0 OR ?=''
+     ORDER BY t.name COLLATE NOCASE,t.id LIMIT ? OFFSET ?`,
+  ).bind(now, search, search, size + 1, page * size).all<TenantRow>()
+  return c.json({ items: results.slice(0, size).map(t => ({ ...t, plan: effectivePlan(t.plan, t.planExpiresAt, now) })),
+    hasMore: results.length > size })
+})
+
+app.get('/tenants/:id', async (c) => {
+  await portalUser(c)
+  const db = c.env.DB
+  const id = c.req.param('id')
+  const now = Date.now()
+  const tenant = await db.prepare(
+    `SELECT ${TENANT_COLUMNS} FROM tenants t LEFT JOIN tenant_storage_limits l ON l.tenant_id=t.id WHERE t.id=?`,
+  ).bind(now, id).first<TenantRow>()
+  if (!tenant) throw fail(404, 'Tenant tidak ditemukan')
+  const [screens, payments, audit, storage] = await Promise.all([
+    db.prepare(`SELECT d.id,d.name,b.name AS branchName FROM devices d
+      LEFT JOIN branches b ON b.id=d.branch_id AND b.tenant_id=d.tenant_id
+      WHERE d.tenant_id=? ORDER BY d.name,d.id`).bind(id).all(),
+    db.prepare(`SELECT id,plan,months,amount,status,claimed_at AS claimedAt,created_at AS createdAt FROM orders
+      WHERE tenant_id=? ORDER BY created_at DESC LIMIT 10`).bind(id).all(),
+    db.prepare(`SELECT id,user_name AS actor,action,detail,created_at AS createdAt FROM audit_logs
+      WHERE tenant_id=? AND action IN ('storage.quota_updated','billing.paid','billing.rejected')
+      ORDER BY created_at DESC,id LIMIT 20`).bind(id).all(),
+    db.prepare(`SELECT
+      COALESCE(SUM(CASE WHEN r2_key IS NOT NULL THEN size ELSE 0 END),0) AS r2Bytes,
+      COALESCE(SUM(CASE WHEN drive_file IS NOT NULL THEN size ELSE 0 END),0) AS driveBytes
+      FROM media WHERE tenant_id=? AND kind='file' AND status='ready'`).bind(id).first(),
+  ])
+  return c.json({ tenant: { ...tenant, plan: effectivePlan(tenant.plan, tenant.planExpiresAt, now) },
+    screens: screens.results, payments: payments.results, audit: audit.results, storage })
+})
+
+app.put('/tenants/:id/quota', async (c) => {
+  const actor = await portalUser(c)
+  const { limitMiB } = await readBody(c, z.object({ limitMiB: z.number().int().min(0).max(50 * 1024 ** 2).nullable() }))
+  const db = c.env.DB
+  const tenant = c.req.param('id')
+  if (!await db.prepare('SELECT 1 FROM tenants WHERE id=?').bind(tenant).first()) throw fail(404, 'Tenant tidak ditemukan')
+  const bytes = limitMiB === null ? null : limitMiB * 1024 ** 2
+  const previous = '(SELECT limit_bytes FROM tenant_storage_limits WHERE tenant_id=t.id)'
+  await db.batch([
+    db.prepare(`INSERT INTO audit_logs (id,tenant_id,user_id,user_name,action,detail,created_at)
+      SELECT ?,t.id,?,?,'storage.quota_updated',
+        json_object('before',${previous},'after',?),? FROM tenants t
+      WHERE t.id=? AND ${previous} IS NOT ?`)
+      .bind(newId(), actor.id, actor.name, bytes, Date.now(), tenant, bytes),
+    bytes === null
+      ? db.prepare('DELETE FROM tenant_storage_limits WHERE tenant_id=?').bind(tenant)
+      : db.prepare(`INSERT INTO tenant_storage_limits (tenant_id,limit_bytes) VALUES (?,?)
+        ON CONFLICT(tenant_id) DO UPDATE SET limit_bytes=excluded.limit_bytes`).bind(tenant, bytes),
+  ])
+  return c.json({ ok: true })
+})
+
+app.get('/orders', async (c) => {
+  await portalUser(c)
+  return listPlatformOrders(c)
+})
+app.post('/orders/:id/confirm', async (c) => confirmPlatformOrder(c, c.req.param('id'), await portalUser(c)))
+app.post('/orders/:id/reject', async (c) => rejectPlatformOrder(c, c.req.param('id'), await portalUser(c)))
 
 export default app

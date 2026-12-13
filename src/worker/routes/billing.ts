@@ -13,7 +13,7 @@ import {
   type PaidPlan,
 } from '../../shared/plans'
 import { qrisMerchant, qrisWithAmount } from '../../shared/qris'
-import { audit, fail, readBody, type AppEnv, type Bindings } from '../env'
+import { audit, fail, readBody, type AppEnv, type Bindings, type Ctx } from '../env'
 import { newId } from '../lib/crypto'
 import { tenantPlan, usage } from '../lib/plan'
 import { notifyTenant } from '../lib/push'
@@ -136,7 +136,7 @@ export const requirePlatformAdmin = createMiddleware<AppEnv>(async (c, next) => 
   await next()
 })
 
-app.get('/admin/orders', requirePlatformAdmin, async (c) => {
+export async function listPlatformOrders(c: Ctx) {
   await expireStale(c.env.DB, Date.now())
   const { results } = await c.env.DB.prepare(
     `SELECT ${ORDER_COLUMNS}, t.name AS tenantName, o.created_by_name AS createdByName
@@ -145,7 +145,7 @@ app.get('/admin/orders', requirePlatformAdmin, async (c) => {
      ORDER BY o.status = 'pending' DESC, o.claimed_at IS NULL, o.created_at DESC LIMIT 100`,
   ).all()
   return c.json(results)
-})
+}
 
 type OrderRow = { tenant_id: string; plan: PaidPlan; months: number; days: number; amount: number; status: string }
 
@@ -159,14 +159,15 @@ const openOrder = async (db: D1Database, id: string) => {
   return order
 }
 
-const tenantAudit = (db: D1Database, tenantId: string, action: string, detail: Record<string, unknown>, now: number) =>
-  db
-    .prepare('INSERT INTO audit_logs (id, tenant_id, user_name, action, detail, created_at) VALUES (?,?,?,?,?,?)')
-    .bind(newId(), tenantId, 'AdCast', action, JSON.stringify(detail), now)
+type BillingActor = { id: string; name: string }
 
-app.post('/admin/orders/:id/confirm', requirePlatformAdmin, async (c) => {
+const billingAudit = (db: D1Database, tenantId: string, actor: BillingActor, action: string, detail: object, now: number) =>
+  db.prepare(`INSERT INTO audit_logs (id,tenant_id,user_id,user_name,action,detail,created_at)
+    SELECT ?,?,?,?,?,?,? WHERE changes()=1`)
+    .bind(newId(), tenantId, actor.id, actor.name, action, JSON.stringify(detail), now)
+
+export async function confirmPlatformOrder(c: Ctx, id: string, actor: BillingActor) {
   const db = c.env.DB
-  const id = c.req.param('id')
   const now = Date.now()
   const order = await openOrder(db, id)
   const tenant = await db
@@ -179,16 +180,19 @@ app.post('/admin/orders/:id/confirm', requirePlatformAdmin, async (c) => {
   const until = extendedExpiry(current, order, now)
   const [marked] = await db.batch([
     db
-      .prepare("UPDATE orders SET status = 'paid', decided_at = ?, decided_by = ? WHERE id = ? AND status IN ('pending', 'expired')")
-      .bind(now, c.get('auth').userId, id),
+      .prepare(`UPDATE orders SET status='paid',decided_at=?,decided_by=? WHERE id=? AND status IN ('pending','expired')
+        AND EXISTS (SELECT 1 FROM tenants WHERE id=? AND plan=? AND plan_expires_at IS ?)`)
+      .bind(now, actor.id, id, order.tenant_id, tenant.plan, tenant.plan_expires_at),
     // Guarded on the row above so a double click can't extend the plan twice.
     db
       .prepare(
-        `UPDATE tenants SET plan = ?, plan_expires_at = ? WHERE id = ?
-         AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'paid' AND decided_at = ?)`,
+        'UPDATE tenants SET plan=?,plan_expires_at=? WHERE id=? AND changes()=1',
       )
-      .bind(order.plan, until, order.tenant_id, id, now),
-    tenantAudit(db, order.tenant_id, 'billing.paid', { plan: order.plan, months: order.months, amount: order.amount }, now),
+      .bind(order.plan, until, order.tenant_id),
+    billingAudit(db, order.tenant_id, actor, 'billing.paid', {
+      orderId: id, plan: order.plan, months: order.months, amount: order.amount,
+      before: current, after: { plan: order.plan, expiresAt: until },
+    }, now),
   ])
   if (!marked.meta.changes) throw fail(409, 'Pesanan ini sudah diproses')
 
@@ -202,12 +206,11 @@ app.post('/admin/orders/:id/confirm', requirePlatformAdmin, async (c) => {
     ),
   )
   return c.json({ ok: true, expiresAt: until })
-})
+}
 
-app.post('/admin/orders/:id/reject', requirePlatformAdmin, async (c) => {
+export async function rejectPlatformOrder(c: Ctx, id: string, actor: BillingActor) {
   const { note } = await readBody(c, z.object({ note: z.string().trim().max(200).default('') }))
   const db = c.env.DB
-  const id = c.req.param('id')
   const now = Date.now()
   const order = await openOrder(db, id)
   const reason = note || 'Pembayaran tidak ditemukan'
@@ -216,14 +219,26 @@ app.post('/admin/orders/:id/reject', requirePlatformAdmin, async (c) => {
       .prepare(
         "UPDATE orders SET status = 'rejected', note = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status IN ('pending', 'expired')",
       )
-      .bind(reason, now, c.get('auth').userId, id),
-    tenantAudit(db, order.tenant_id, 'billing.rejected', { amount: order.amount, note: reason }, now),
+      .bind(reason, now, actor.id, id),
+    billingAudit(db, order.tenant_id, actor, 'billing.rejected', {
+      orderId: id, amount: order.amount, note: reason, before: order.status, after: 'rejected',
+    }, now),
   ])
   if (!marked.meta.changes) throw fail(409, 'Pesanan ini sudah diproses')
   c.executionCtx.waitUntil(
     notifyTenant(c.env, order.tenant_id, 'Pembayaran belum bisa dikonfirmasi', `${rupiah(order.amount)}: ${reason}.`),
   )
   return c.json({ ok: true })
+}
+
+app.get('/admin/orders', requirePlatformAdmin, listPlatformOrders)
+app.post('/admin/orders/:id/confirm', requirePlatformAdmin, (c) => {
+  const { userId, userName } = c.get('auth')
+  return confirmPlatformOrder(c, c.req.param('id'), { id: userId, name: userName })
+})
+app.post('/admin/orders/:id/reject', requirePlatformAdmin, (c) => {
+  const { userId, userName } = c.get('auth')
+  return rejectPlatformOrder(c, c.req.param('id'), { id: userId, name: userName })
 })
 
 export default app

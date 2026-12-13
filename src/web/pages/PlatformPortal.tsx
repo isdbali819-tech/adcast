@@ -31,7 +31,7 @@ export function PlatformLogin() {
     setError('')
     try {
       await api('POST', path + '/login', {
-        email: fields.get('email'), password: fields.get('password'), code: fields.get('code'),
+        email: fields.get('email'), password: fields.get('password'), code: fields.get('code') || undefined,
       })
       qc.removeQueries({ queryKey: prefix })
       navigate('/admin', { replace: true })
@@ -50,13 +50,13 @@ export function PlatformLogin() {
       <div className="grid gap-2">
         <ShieldCheck className="size-6 text-brand" aria-hidden />
         <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">Masuk sebagai super admin</h1>
-        <p className="text-sm text-muted">Gunakan kata sandi AdCast dan kode dari aplikasi autentikator.</p>
+        <p className="text-sm text-muted">Gunakan kata sandi AdCast. Isi kode autentikator jika verifikasi dua langkah aktif di akun Anda.</p>
       </div>
       <form className="grid gap-4" onSubmit={submit}>
         <Input name="email" label="Email" type="email" autoComplete="username" required maxLength={200} />
         <Input name="password" label="Kata sandi" type="password" autoComplete="current-password" required maxLength={200} />
         <Input name="code" label="Kode autentikator" inputMode="numeric" autoComplete="one-time-code"
-          pattern="[0-9]{6}" minLength={6} maxLength={6} required />
+          pattern="[0-9]{6}" minLength={6} maxLength={6} />
         {error && <FormError message={error} />}
         <Button type="submit" variant="primary" busy={busy}>Masuk</Button>
       </form>

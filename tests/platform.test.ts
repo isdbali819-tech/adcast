@@ -185,3 +185,24 @@ it('lists only managed Drive accounts and audits valid assignment changes withou
     { detail: '{"before":"managed000000001","after":null}' },
   ])
 })
+
+it('accepts passwords for allowlisted admins without 2FA and revokes their session when 2FA is enabled', async () => {
+  const password = 'portal-password-only'
+  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(await hashPassword(password), 'op')
+  const login = () => platform.request(origin + '/login', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'op@example.org', password }),
+  }, env)
+  env.ADMIN_EMAILS = ''
+  expect((await login()).status).toBe(401)
+  env.ADMIN_EMAILS = 'op@example.org'
+  const signed = await login()
+  expect(signed.status).toBe(200)
+  const Cookie = signed.headers.get('set-cookie')!.split(';')[0]
+  const me = () => platform.request(origin + '/me', { headers: { Cookie } }, env)
+  expect((await me()).status).toBe(200)
+  db.exec("UPDATE users SET totp_enabled=1,totp_secret='JBSWY3DPEHPK3PXP' WHERE id='op'")
+  expect((await me()).status).toBe(401)
+  expect((await login()).status).toBe(401)
+})

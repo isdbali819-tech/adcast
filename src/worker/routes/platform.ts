@@ -24,7 +24,7 @@ type Credentials = {
   totp_enabled: number
 }
 
-const fingerprint = (user: Credentials) => sha256(user.password_hash + '\n' + user.totp_secret)
+const fingerprint = (user: Credentials) => sha256(JSON.stringify([user.password_hash, user.totp_enabled, user.totp_secret]))
 
 async function portalUser(c: Ctx) {
   const token = getCookie(c, COOKIE)
@@ -33,7 +33,7 @@ async function portalUser(c: Ctx) {
     `SELECT u.id,u.name,u.email,u.password_hash,u.totp_secret,u.totp_enabled,s.credential_digest
      FROM platform_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>?`,
   ).bind(await sha256(token), Date.now()).first<Credentials & { credential_digest: string }>()
-  if (!user || !isPlatformAdmin(c.env, user.email) || user.totp_enabled !== 1 || !user.totp_secret ||
+  if (!user || !isPlatformAdmin(c.env, user.email) || !user.password_hash ||
       user.credential_digest !== await fingerprint(user))
     throw fail(401, 'Masuk ke portal super admin terlebih dahulu')
   return { id: user.id, name: user.name, email: user.email }
@@ -50,7 +50,7 @@ app.post('/login', async (c) => {
   const { email, password, code } = await readBody(c, z.object({
     email: z.string().trim().toLowerCase().email().max(200),
     password: z.string().min(1).max(200),
-    code: z.string().trim().regex(/^\d{6}$/),
+    code: z.string().trim().regex(/^\d{6}$/).optional(),
   }))
   const db = c.env.DB
   const now = Date.now()
@@ -69,29 +69,34 @@ app.post('/login', async (c) => {
     .bind(email).first<Credentials>()
   const passwordOk = await verifyPassword(password, user?.password_hash || DUMMY_HASH)
   if (!user || !passwordOk || !isPlatformAdmin(c.env, user.email)) throw fail(401, INVALID)
-  if (user.totp_enabled !== 1 || !user.totp_secret)
-    throw fail(403, 'Aktifkan verifikasi dua langkah di pengaturan akun AdCast terlebih dahulu')
-  const counter = await matchingTotpCounter(user.totp_secret, code, now)
-  if (counter === null) throw fail(401, INVALID)
-
   const existing = getCookie(c, COOKIE)
   const token = newToken()
-  const [sessionId, secretDigest, digest] = await Promise.all([
-    sha256(token), sha256(user.totp_secret), fingerprint(user),
-  ])
-  const [, created] = await db.batch([
-    db.prepare(`INSERT INTO platform_totp_counters (user_id,secret_digest,counter)
+  const [sessionId, digest] = await Promise.all([sha256(token), fingerprint(user)])
+  const statements: D1PreparedStatement[] = []
+  const session = `INSERT INTO platform_sessions (id,user_id,credential_digest,expires_at) SELECT ?,?,?,?`
+  if (user.totp_enabled === 1) {
+    if (!user.totp_secret || !code) throw fail(401, 'Masukkan kode dari aplikasi autentikator')
+    const counter = await matchingTotpCounter(user.totp_secret, code, now)
+    if (counter === null) throw fail(401, INVALID)
+    statements.push(db.prepare(`INSERT INTO platform_totp_counters (user_id,secret_digest,counter)
       SELECT id,?,? FROM users WHERE id=? AND email=? AND password_hash=? AND totp_enabled=1 AND totp_secret=?
       ON CONFLICT(user_id) DO UPDATE SET secret_digest=excluded.secret_digest,counter=excluded.counter
       WHERE platform_totp_counters.secret_digest!=excluded.secret_digest
          OR platform_totp_counters.counter<excluded.counter`)
-      .bind(secretDigest, counter, user.id, user.email, user.password_hash, user.totp_secret),
-    db.prepare(`INSERT INTO platform_sessions (id,user_id,credential_digest,expires_at)
-      SELECT ?,?,?,? WHERE changes()=1`).bind(sessionId, user.id, digest, now + SESSION_MS),
+      .bind(await sha256(user.totp_secret), counter, user.id, user.email, user.password_hash, user.totp_secret))
+    statements.push(db.prepare(session + ' WHERE changes()=1').bind(sessionId, user.id, digest, now + SESSION_MS))
+  } else {
+    statements.push(db.prepare(session + ` FROM users
+      WHERE id=? AND email=? AND password_hash=? AND totp_enabled=0 AND totp_secret IS ?`)
+      .bind(sessionId, user.id, digest, now + SESSION_MS, user.id, user.email, user.password_hash, user.totp_secret))
+  }
+
+  const results = await db.batch([
+    ...statements,
     db.prepare('DELETE FROM platform_sessions WHERE expires_at <= ? OR (id=? AND user_id=? AND EXISTS (SELECT 1 FROM platform_sessions WHERE id=?))')
       .bind(now, existing ? await sha256(existing) : '', user.id, sessionId),
   ])
-  if (!created.meta.changes) throw fail(401, 'Gunakan kode autentikator baru, lalu coba lagi')
+  if (!results[statements.length - 1].meta.changes) throw fail(401, INVALID)
   setCookie(c, COOKIE, token, {
     httpOnly: true, sameSite: 'Strict', secure: new URL(c.req.url).protocol === 'https:',
     path: PATH, maxAge: SESSION_MS / 1000,

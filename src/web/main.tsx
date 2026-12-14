@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 import './app.css'
 import { ApiError } from './lib/api'
 import { capturePairCode } from './lib/pairing'
@@ -25,7 +25,11 @@ const ScreenStats = lazy(() => import('./pages/ScreenStats'))
 const Plans = lazy(() => import('./pages/Plans'))
 const Payments = lazy(() => import('./pages/Payments'))
 const Storage = lazy(() => import('./pages/Storage'))
-const TenantStorageQuotas = lazy(() => import('./pages/TenantStorageQuotas'))
+
+function LegacyQuotaRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/admin/penyimpanan', search }} replace />
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -55,6 +59,7 @@ createRoot(document.getElementById('root')!).render(
           <Suspense fallback={null}>
             <Routes>
               <Route path="/player" element={<Player />} />
+              <Route path="/kuota-tenant" element={<LegacyQuotaRedirect />} />
               <Route path="/admin/masuk" element={<PlatformLogin />} />
               <Route path="/admin" element={<PlatformDashboard />} />
               <Route path="/admin/tenant" element={<PlatformDashboard page="tenants" />} />
@@ -79,7 +84,6 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="paket" element={<Plans />} />
                 <Route path="pembayaran" element={<Payments />} />
                 <Route path="storage" element={<Storage />} />
-                <Route path="kuota-tenant" element={<TenantStorageQuotas />} />
                 <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>

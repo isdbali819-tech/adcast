@@ -10,6 +10,7 @@ import { storageRoutes } from './routes/storage'
 import announcements from './routes/announcements'
 import auth from './routes/auth'
 import billing from './routes/billing'
+import midtransWebhook from './routes/midtrans-webhook'
 import content from './routes/content'
 import devices from './routes/devices'
 import media from './routes/media'
@@ -29,6 +30,8 @@ app.onError((err, c) => {
 app.route('/api/player', playerApi)
 app.route('/media', mediaFiles)
 
+// Provider webhook uses signature and server-side status verification, not browser cookies.
+app.route('/api/billing/midtrans/webhook', midtransWebhook)
 app.use('/api/*', csrf())
 app.route('/api/ws', dashboardWs)
 app.route('/api/auth', auth)

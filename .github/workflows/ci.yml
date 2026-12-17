@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, feature/midtrans-sandbox]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   check:

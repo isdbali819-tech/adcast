@@ -11,6 +11,7 @@ import announcements from './routes/announcements'
 import auth from './routes/auth'
 import billing from './routes/billing'
 import midtransWebhook from './routes/midtrans-webhook'
+import midtransCheckout from './routes/midtrans-checkout'
 import content from './routes/content'
 import devices from './routes/devices'
 import media from './routes/media'
@@ -36,6 +37,7 @@ app.use('/api/*', csrf())
 app.route('/api/ws', dashboardWs)
 app.route('/api/auth', auth)
 app.route('/api/media', media)
+app.route('/api/billing/midtrans', midtransCheckout)
 app.route('/api/billing', billing)
 app.route('/api/storage', storageRoutes('production'))
 app.route('/api/platform/storage-quotas', storageQuota)

@@ -22,6 +22,11 @@ app.post('/',async c=>{
  else if(['refund','partial_refund','chargeback','partial_chargeback'].includes(status.transaction_status)){
   await c.env.DB.prepare("UPDATE midtrans_orders SET status='review',provider_status=?,updated_at=? WHERE id=? AND (transaction_id IS NULL OR transaction_id=?)").bind(status.transaction_status,Date.now(),order.id,status.transaction_id).run()
  }
+ else {
+  const mapped: Record<string,string> = {pending:'pending',expire:'expired',cancel:'cancelled',deny:'denied',failure:'denied'}
+  const next = mapped[status.transaction_status]
+  if(next) await c.env.DB.prepare("UPDATE midtrans_orders SET status=?,provider_status=?,transaction_id=?,updated_at=? WHERE id=? AND activated_at IS NULL AND status IN ('creating','pending') AND (transaction_id IS NULL OR transaction_id=?)").bind(next,status.transaction_status,status.transaction_id,Date.now(),order.id,status.transaction_id).run()
+ }
  return c.json({ok:true})
 })
 export default app

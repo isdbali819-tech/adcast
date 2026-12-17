@@ -38,5 +38,5 @@ export function isVerifiedPaid(status: MidtransStatus, id: string, amount: numbe
  return status.order_id === id && typeof status.transaction_id === 'string' && status.transaction_id.length > 0 &&
  status.currency === 'IDR' && typeof status.gross_amount === 'string' && /^\d+(\.0{1,2})?$/.test(status.gross_amount) &&
  Number(status.gross_amount) === amount &&
- (status.transaction_status === 'settlement' || (status.transaction_status === 'capture' && status.fraud_status === 'accept'))
+ ((status.transaction_status === 'settlement' && (!status.fraud_status || status.fraud_status === 'accept')) || (status.transaction_status === 'capture' && status.fraud_status === 'accept'))
 }

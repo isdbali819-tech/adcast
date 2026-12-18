@@ -4,7 +4,7 @@ import { fail } from '../env'
 const origin = 'https://adcast-main-qa.isdbali819.workers.dev'
 const statusSchema = z.object({
   order_id: z.string(), gross_amount: z.string(), currency: z.literal('IDR'),
-  payment_type: z.enum(['qris', 'bank_transfer', 'echannel']), transaction_status: z.string(),
+  payment_type: z.enum(['qris', 'bank_transfer', 'echannel', 'shopeepay']), transaction_status: z.string(),
 })
 async function request(key: string, url: string, body?: object, extraHeaders: Record<string,string> = {}) {
   return fetch(url, {
@@ -16,7 +16,7 @@ async function request(key: string, url: string, body?: object, extraHeaders: Re
 export async function createCheckout(key: string, id: string, amount: number) {
   const response = await request(key, 'https://app.sandbox.midtrans.com/snap/v1/transactions', {
     transaction_details: { order_id: id, gross_amount: amount },
-    enabled_payments: ['other_qris', 'bca_va', 'bni_va', 'echannel'],
+    enabled_payments: ['other_qris', 'shopeepay', 'bca_va', 'bni_va', 'echannel'],
     callbacks: { finish: origin + '/paket' },
   }, { 'X-Override-Notification': origin + '/api/billing/midtrans/notification' })
   const data = z.object({ redirect_url: z.string().url() }).safeParse(await response.json().catch(() => null))

@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "adcast-main-qa",
   "workers_dev": true,
+  "keep_vars": true,
+  "vars": { "AUTH_SIGNUP_DISABLED": "1", "DRIVE_HYBRID_ENABLED": "1", "DRIVE_ORIGIN": "https://adcast-main-qa.isdbali819.workers.dev" },
   // Uncomment and fill in your Cloudflare account id when the login has more than one account.
   // "account_id": "<your-cloudflare-account-id>",
 
@@ -19,6 +21,7 @@
   // Payment is a secret, never a var: wrangler secret put QRIS_PAYLOAD
 
   "assets": {
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/media/*"]
   },

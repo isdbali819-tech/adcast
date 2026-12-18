@@ -168,7 +168,7 @@ export const usePlaylists = () => useQuery({ queryKey: ['playlists'], queryFn: g
 export const useSchedules = () => useQuery({ queryKey: ['schedules'], queryFn: get<Schedule[]>('/api/schedules') })
 export const useRoles = () => useQuery({ queryKey: ['roles'], queryFn: get<Role[]>('/api/roles') })
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: get<User[]>('/api/users') })
-export const useBilling = () => useQuery({ queryKey: ['billing'], queryFn: get<Billing>('/api/billing') })
+export const useBilling = () => useQuery({ queryKey: ['billing'], queryFn: get<Billing>('/api/billing'), refetchInterval: 15_000 })
 export const useAdminOrders = () =>
   useQuery({ queryKey: ['admin-orders'], queryFn: get<AdminOrder[]>('/api/billing/admin/orders'), refetchInterval: 60_000 })
 export const useStats = (days: number) =>

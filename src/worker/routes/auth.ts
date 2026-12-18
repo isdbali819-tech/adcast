@@ -293,7 +293,7 @@ async function me(c: Ctx) {
           ? tenant.plan_expires_at + PURGE_AFTER_DAYS * DAY
           : null,
       storageOverride: tenant.limit_bytes,
-      limits: tenant.limit_bytes == null ? PLANS[plan] : { ...PLANS[plan], maxStorage: tenant.limit_bytes },
+      limits: tenant.limit_bytes == null ? PLANS[plan] : { ...PLANS[plan], maxStorage: PLANS[plan].maxStorage + tenant.limit_bytes },
       brandColor: tenant.brand_color,
       logoUrl: tenant.logo_version ? `/media/logo/${tenant.id}?v=${tenant.logo_version}` : null,
       alertThreshold: tenant.alert_threshold,
@@ -305,7 +305,7 @@ async function me(c: Ctx) {
     storageAdmin: driveEnabled && (a.isOwner || (isPlatformAdmin(c.env, user.email) && canManageDrive(c.env, a, origin))),
     driveUpload,
     managedStorageAdmin: driveEnabled && isPlatformAdmin(c.env, user.email),
-    billing: !!qrisMerchant(c.env.QRIS_PAYLOAD ?? ''),
+    billing: Boolean(c.env.MIDTRANS_SANDBOX_SERVER_KEY || qrisMerchant(c.env.QRIS_PAYLOAD ?? '')),
     push: { publicKey: c.env.VAPID_PUBLIC_KEY ?? null },
     integrations: {
       googleClientId: c.env.GOOGLE_CLIENT_ID ?? null,

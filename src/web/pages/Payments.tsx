@@ -6,7 +6,7 @@ import { formatDateTime, formatRupiah } from '../lib/format'
 import { Button, cx, Empty, Failed, Input, Loading, Modal, PageHeader, useAction } from '../ui'
 import { orderStatus } from './Plans'
 
-const decidable = (o: AdminOrder) => o.status === 'pending' || o.status === 'expired'
+const decidable = (o: AdminOrder) => o.provider !== 'midtrans' && (o.status === 'pending' || o.status === 'expired')
 
 export default function Payments() {
   const me = useMe()

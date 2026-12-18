@@ -28,6 +28,7 @@ export type Bindings = {
   QRIS_PAYLOAD?: string
   MIDTRANS_SANDBOX_SERVER_KEY?: string
   ADMIN_EMAILS?: string
+  QA_ADDITIONAL_ADMIN_EMAIL?: string
 }
 
 export type Auth = {
@@ -43,7 +44,7 @@ export type Auth = {
 export type AppEnv = { Bindings: Bindings; Variables: { auth: Auth } }
 export type Ctx = Context<AppEnv>
 
-export const fail = (status: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string) =>
+export const fail = (status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 503, message: string) =>
   new HTTPException(status, { message })
 
 export async function readBody<S extends z.ZodType>(c: Ctx, schema: S): Promise<z.infer<S>> {

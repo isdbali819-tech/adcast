@@ -49,7 +49,7 @@ export default function Plans() {
   const data = billing.data
   const mayBuy = can(me.data, 'settings')
   const period = PERIODS.find((p) => p.months === months)!
-  const waiting = !!data.open?.claimedAt
+  const waiting = !!data.open?.claimedAt || data.open?.provider === 'midtrans'
 
   const order = (plan: PaidPlan) => run(() => api('POST', '/api/billing/orders', { plan, months }))
 
@@ -75,7 +75,7 @@ export default function Plans() {
           <h2 id="pemakaian" className="text-xl font-bold">
             Pemakaian saat ini
           </h2>
-          <UsageList plan={data.plan} usage={data.usage} />
+          <UsageList rules={me.data.tenant.limits} usage={data.usage} />
         </section>
 
         <section aria-labelledby="pilihan">
@@ -183,8 +183,7 @@ export default function Plans() {
   )
 }
 
-function UsageList({ plan, usage }: { plan: Plan; usage: Usage }) {
-  const rules: PlanRules = PLANS[plan]
+function UsageList({ rules, usage }: { rules: PlanRules; usage: Usage }) {
   const rows = ROWS.filter((row) => rules[row.key] < UNLIMITED && (row.key !== 'maxStorage' || rules.maxStorage > 0))
   return (
     <dl className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -225,6 +224,25 @@ function Payment({ order, merchant, mayBuy }: { order: NonNullable<Billing['open
 
   const amount = order.amount.toLocaleString('id-ID')
   const title = `Paket ${PLANS[order.plan].label}, ${PERIODS.find((p) => p.months === order.months)?.label ?? `${order.months} bulan`}`
+
+  if (order.provider === 'midtrans') {
+    const checkout = async () => {
+      const result = await run(() => api<{url: string}>('POST', `/api/billing/orders/${order.id}/checkout`))
+      if (!result) return
+      const url = new URL(result.url)
+      if (url.origin === 'https://app.sandbox.midtrans.com' && !url.username && !url.password) window.location.assign(url.href)
+    }
+    return <section aria-labelledby="bayar" className="rounded-lg border border-ink bg-surface p-5">
+      <h2 id="bayar" className="text-xl font-bold">Pembayaran Midtrans Sandbox</h2>
+      <p className="mt-1 text-muted">{title}</p>
+      <p className="mt-3 text-3xl font-bold tabular-nums">{formatRupiah(order.amount)}</p>
+      <p className="mt-2 text-sm text-muted">Pilih metode pembayaran di Midtrans. Paket aktif otomatis setelah pembayaran terverifikasi.</p>
+      {mayBuy && <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="primary" busy={busy} onClick={checkout}>Bayar melalui Midtrans</Button>
+        <Button busy={busy} onClick={() => run(() => api<{status: string}>('POST', `/api/billing/orders/${order.id}/check-payment`), r => r.status === 'paid' ? 'Pembayaran berhasil, paket aktif' : 'Status pembayaran diperbarui')}>Cek status pembayaran</Button>
+      </div>}
+    </section>
+  }
 
   if (order.claimedAt) {
     return (

@@ -29,11 +29,12 @@ app.onError((err, c) => {
 app.route('/api/player', playerApi)
 app.route('/media', mediaFiles)
 
+// Midtrans notifications are verified by querying Midtrans with the server key.
+app.route('/api/billing/midtrans/notification', midtransWebhook)
 app.use('/api/*', csrf())
 app.route('/api/ws', dashboardWs)
 app.route('/api/auth', auth)
 app.route('/api/media', media)
-app.route('/api/billing/midtrans/notification', midtransWebhook)
 app.route('/api/billing', billing)
 app.route('/api/storage', storageRoutes('production'))
 app.route('/api/platform/storage-quotas', storageQuota)

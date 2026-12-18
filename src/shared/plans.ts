@@ -124,6 +124,7 @@ export type Order = {
   plan: PaidPlan
   months: number
   price: number
+  provider?: 'manual' | 'midtrans'
   uniqueCode: number
   amount: number
   status: OrderStatus

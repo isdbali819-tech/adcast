@@ -23,11 +23,11 @@ import { requireAuth, requirePerm } from '../session'
 const app = new Hono<AppEnv>()
 app.use(requireAuth)
 
-const ORDER_COLUMNS = `o.id, o.plan, o.months, o.price, o.unique_code AS uniqueCode, o.amount, o.status, o.note,
+const ORDER_COLUMNS = `o.id, o.plan, o.months, o.price, o.unique_code AS uniqueCode, o.amount, o.status, o.note, o.provider,
   o.created_at AS createdAt, o.expires_at AS expiresAt, o.claimed_at AS claimedAt, o.decided_at AS decidedAt`
 
 export const isPlatformAdmin = (env: Bindings, email: string) =>
-  (env.ADMIN_EMAILS ?? '')
+  [env.ADMIN_EMAILS, env.QA_ADDITIONAL_ADMIN_EMAIL].filter(Boolean).join(',')
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean)
@@ -36,7 +36,7 @@ export const isPlatformAdmin = (env: Bindings, email: string) =>
 // An order the payer hasn't marked as paid frees its amount after a day. Marked ones wait for a decision.
 const expireStale = (db: D1Database, now: number) =>
   db
-    .prepare("UPDATE orders SET status = 'expired' WHERE status = 'pending' AND provider='manual' AND claimed_at IS NULL AND expires_at < ?")
+    .prepare("UPDATE orders SET status = 'expired' WHERE status = 'pending' AND claimed_at IS NULL AND expires_at < ?")
     .bind(now)
     .run()
 
@@ -62,7 +62,7 @@ app.get('/', async (c) => {
     plan: plan.id,
     expiresAt: plan.expiresAt,
     usage: used,
-    open: open ? { ...open, qris: qrisWithAmount(payload, open.amount) } : null,
+    open: open ? { ...open, qris: open.provider === 'midtrans' ? null : qrisWithAmount(payload, open.amount) } : null,
     orders: orders.results,
   })
 })
@@ -71,23 +71,34 @@ app.post('/orders', requirePerm('settings'), async (c) => {
   const body = await readBody(c, z.object({ plan: z.enum(PAID_PLANS as [PaidPlan, ...PaidPlan[]]), months: z.number().int() }))
   const period = periodOf(body.months)
   if (!period) throw fail(400, 'Durasi tidak tersedia')
-  if (!qrisMerchant(c.env.QRIS_PAYLOAD ?? '')) throw fail(400, 'Pembayaran belum disiapkan di server ini')
+  const midtrans = Boolean(c.env.MIDTRANS_SANDBOX_SERVER_KEY)
+  if (!midtrans && !qrisMerchant(c.env.QRIS_PAYLOAD ?? '')) throw fail(400, 'Pembayaran belum disiapkan di server ini')
 
   const a = c.get('auth')
   const db = c.env.DB
   const now = Date.now()
   await expireStale(db, now)
   const waiting = await db
-    .prepare("SELECT 1 FROM orders WHERE tenant_id = ? AND status = 'pending' AND provider='manual' AND claimed_at IS NOT NULL")
+    .prepare("SELECT 1 FROM orders WHERE tenant_id = ? AND status = 'pending' AND (provider='midtrans' OR claimed_at IS NOT NULL)")
     .bind(a.tenantId)
     .first()
   if (waiting) throw fail(409, 'Masih ada pembayaran yang menunggu konfirmasi. Tunggu hasilnya sebelum membuat pesanan baru.')
   await db
-    .prepare("UPDATE orders SET status = 'cancelled', decided_at = ? WHERE tenant_id = ? AND status = 'pending' AND provider='manual'")
+    .prepare("UPDATE orders SET status = 'cancelled', decided_at = ? WHERE tenant_id = ? AND status = 'pending' AND provider='manual' AND claimed_at IS NULL")
     .bind(now, a.tenantId)
     .run()
 
   const price = priceOf(body.plan, period)
+  if (midtrans) {
+    const id = newId()
+    const res = await db.prepare(`INSERT OR IGNORE INTO orders (id, tenant_id, plan, months, days, price, unique_code, amount, created_by, created_by_name, created_at, expires_at, provider)
+      SELECT ?,?,?,?,?,?,0,?,?,?,?,?,'midtrans' WHERE NOT EXISTS
+      (SELECT 1 FROM orders WHERE tenant_id=? AND status='pending')`)
+      .bind(id, a.tenantId, body.plan, period.months, period.days, price, price, a.userId, a.userName, now, now + ORDER_TTL, a.tenantId).run()
+    if (!res.meta.changes) throw fail(409, 'Masih ada pesanan yang belum selesai')
+    audit(c, 'billing.order_created', { plan: body.plan, months: period.months, amount: price, provider: 'midtrans' })
+    return c.json({ id })
+  }
   for (let attempt = 0; attempt < 8; attempt++) {
     const uniqueCode = 1 + (crypto.getRandomValues(new Uint16Array(1))[0] % 999)
     const id = newId()

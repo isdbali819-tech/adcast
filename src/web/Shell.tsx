@@ -43,7 +43,6 @@ const NAV: NavItem[] = [
   { to: '/pengaturan', label: 'Pengaturan', icon: Settings },
   { to: '/pembayaran', label: 'Pembayaran', icon: BadgeCheck, platform: true },
   { to: '/storage', label: 'Storage Manager', icon: HardDrive },
-  { to: '/kuota-tenant', label: 'Kuota tenant', icon: HardDrive, platform: true },
 ]
 
 const MOBILE_SLOTS = 4

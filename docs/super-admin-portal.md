@@ -1,0 +1,29 @@
+# Portal super admin AdCast
+
+Portal platform memakai `/admin/masuk` dan `/admin`. Operator masuk dengan akun yang tercantum dalam `ADMIN_EMAILS`, kata sandi, serta kode autentikator jika verifikasi dua langkah aktif. Sesi platform terpisah dari sesi tenant dan tidak memiliki tenant aktif.
+
+## Tahapan
+
+| Tahap | Hasil | Kriteria penerimaan |
+| --- | --- | --- |
+| 1. Fondasi | Login khusus, 2FA mengikuti pengaturan akun, dan dashboard platform baca-saja | Cookie admin dan tenant tidak saling memberi akses. Server memeriksa daftar admin pada setiap permintaan. Dashboard menampilkan tenant, pembayaran menunggu verifikasi, dan pemakaian penyimpanan berdasarkan catatan media. |
+| 2. Tenant dan pembayaran | Daftar tenant, detail per tenant, perubahan kuota, dan verifikasi pembayaran di portal | Perubahan memakai aturan kuota dan pembayaran yang sudah berlaku. Catatan audit menyimpan pelaku, waktu, tenant sasaran, dan perubahan yang terjadi. |
+| 3. Storage Manager | Rekap per penyedia, kesehatan koneksi, penetapan Drive, dan daftar lokasi media | Operator bisa melihat sumber tayang dan salinan R2 per video. Pemakaian kuota Google yang dilaporkan provider dibedakan dari ukuran file media AdCast. |
+| 4. Operasional | Antrean Perlu perhatian, riwayat tindakan, dan peluncuran bertahap | Operator bisa mengikuti tautan dari masalah ke tindakan yang sesuai. Akses platform dari dashboard tenant lama baru dihentikan setelah fitur penggantinya lulus uji. |
+
+## Angka penyimpanan
+
+Kuota logis menghitung ukuran video satu kali. Untuk ringkasan per penyedia, satu video bisa berkontribusi pada R2 dan Drive sekaligus apabila memiliki cadangan. Ringkasan berbasis database media tidak mencakup thumbnail, logo, file yatim, atau penggunaan penyedia di luar AdCast. Verifikasi pemakaian fisik aktual melalui inventaris penyedia saat Storage Manager lengkap.
+
+## Peluncuran
+
+Jalankan migrasi sesi platform di QA dan uji login dengan akun yang mempunyai kata sandi, dengan dan tanpa 2FA aktif. Verifikasi login tenant dan admin secara bersamaan, logout masing-masing, pencabutan akses, dan respons lintas tenant. Jalankan migrasi sebelum Worker baru menerima trafik. Dashboard tenant dan akses admin lama tetap tersedia selama tahap transisi.
+
+
+## Status implementasi
+
+Tahap 2 menambahkan halaman Tenant dan Pembayaran pada portal. Detail tenant menampilkan paket, kuota, layar, sepuluh pembayaran terbaru, dan riwayat keputusan pembayaran serta perubahan kuota. Kuota khusus dan keputusan pembayaran dicatat pada tenant sasaran dengan identitas operator. Portal menggunakan aturan pembayaran yang sama dengan alur sebelumnya.
+
+Tahap 3 menambahkan Storage Manager di `/admin/penyimpanan`. Portal menampilkan volume media per penyedia, status Drive terkelola, kuota yang terakhir dilaporkan Google, dan jumlah tenant yang ditetapkan per akun. Detail tenant menampilkan sumber tayang berdasarkan catatan media dan indikator salinan R2. Penetapan Drive untuk unggahan baru hanya menerima akun terkelola aktif. Perubahan dicatat pada tenant sasaran. Alur sambung dan sambung ulang OAuth masih memakai Storage Manager yang sudah tersedia.
+
+Tahap 4 menambahkan Perlu Perhatian dan Riwayat Tindakan. Antrean menautkan pembayaran tertunda, Drive terkelola yang perlu disambungkan ulang, dan tenant yang mencapai atau melampaui kuota. Riwayat lintas tenant menampilkan waktu dan pelaku untuk perubahan kuota, penetapan Drive, dan keputusan pembayaran. Integrasi dengan rilis aktif serta validasi QA masih diperlukan sebelum transisi akses admin.

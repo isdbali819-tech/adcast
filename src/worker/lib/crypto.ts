@@ -102,15 +102,19 @@ async function totpAt(secret: string, counter: number): Promise<string> {
   return String(bin % 1_000_000).padStart(6, '0')
 }
 
-export async function verifyTotp(secret: string, code: string, now = Date.now()): Promise<boolean> {
+export async function matchingTotpCounter(secret: string, code: string, now: number): Promise<number | null> {
   const clean = code.replace(/\s/g, '')
-  if (!/^\d{6}$/.test(clean)) return false
+  if (!/^\d{6}$/.test(clean)) return null
   const counter = Math.floor(now / 30_000)
   for (const drift of [0, -1, 1]) {
     const expected = await totpAt(secret, counter + drift)
-    if (timingSafeEqual(enc.encode(expected), enc.encode(clean))) return true
+    if (timingSafeEqual(enc.encode(expected), enc.encode(clean))) return counter + drift
   }
-  return false
+  return null
+}
+
+export async function verifyTotp(secret: string, code: string, now = Date.now()): Promise<boolean> {
+  return (await matchingTotpCounter(secret, code, now)) !== null
 }
 
 export { totpAt }

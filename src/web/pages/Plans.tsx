@@ -35,7 +35,7 @@ const STATUS: Record<Order['status'], string> = {
   cancelled: 'Dibatalkan',
   expired: 'Kedaluwarsa',
 }
-export const orderStatus = (o: Order) => (o.status === 'pending' && o.claimedAt ? 'Menunggu konfirmasi' : STATUS[o.status])
+export const orderStatus = (o: Pick<Order, 'status' | 'claimedAt'>) => (o.status === 'pending' && o.claimedAt ? 'Menunggu konfirmasi' : STATUS[o.status])
 
 export default function Plans() {
   const me = useMe()

@@ -46,7 +46,7 @@ export function PlatformLogin() {
 
   return <AuthLayout admin>
     <Link to="/masuk" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted hover:text-ink">
-      <CastoraLogo className="w-[190px]" />
+      <CastoraLogo className="castora-auth-brand" />
     </Link>
     <section className="grid gap-5 mt-8">
       <div className="grid gap-2">

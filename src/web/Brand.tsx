@@ -17,11 +17,12 @@ export function AuthLayout({ children, admin = false }: { children: ReactNode; a
   return (
     <div className="castora-auth">
       <aside className="castora-auth-hero" aria-hidden="true">
-        <img src="/brand/logo-dark.svg" className="castora-hero-logo" alt="" />
-        <div className="castora-hero-image" />
-        <div className="castora-hero-copy">
-          <h2>Your screens.<br />Your story.</h2>
-          <p>Kelola konten dan pantau semua layar digital dari satu platform.</p>
+        <div className="castora-hero-content">
+          <div className="castora-hero-copy">
+            <h2>Your screens.<br />Your story.</h2>
+            <p>Kelola konten dan pantau semua layar digital dari satu platform.</p>
+          </div>
+          <div className="castora-hero-image" />
         </div>
       </aside>
       <main className="castora-auth-main">

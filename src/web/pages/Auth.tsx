@@ -60,11 +60,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   return (
     <AuthLayout>
-      <CastoraLogo className="w-[190px]" />
-      <h1 className="mt-9 text-[2rem] leading-tight font-bold tracking-tight">
+      <CastoraLogo className="castora-auth-brand" />
+      <h1 className="castora-auth-title">
         {step === '2fa' ? 'Verifikasi dua langkah' : mode === 'login' ? 'Selamat datang kembali!' : 'Daftarkan usaha Anda'}
       </h1>
-      <p className="mt-2 text-muted">
+      <p className="castora-auth-description">
         {step === '2fa'
           ? 'Buka aplikasi autentikator di HP Anda, lalu masukkan 6 digit kodenya.'
           : mode === 'login'
@@ -72,7 +72,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             : 'Satu akun untuk mengatur tayangan di semua TV kantor, toko, atau cabang.'}
       </p>
 
-      <div className="mt-8 grid gap-4">
+      <div className="castora-auth-fields grid gap-4">
         <FormError message={error} />
 
           <form onSubmit={submit} className="grid gap-4">

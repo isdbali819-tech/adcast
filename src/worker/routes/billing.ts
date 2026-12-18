@@ -71,7 +71,7 @@ app.post('/orders', requirePerm('settings'), async (c) => {
   const body = await readBody(c, z.object({ plan: z.enum(PAID_PLANS as [PaidPlan, ...PaidPlan[]]), months: z.number().int() }))
   const period = periodOf(body.months)
   if (!period) throw fail(400, 'Durasi tidak tersedia')
-  const midtrans = midtransMode(c.env, true)
+  const midtrans = midtransMode(c.env, true, c.get('auth').tenantId)
   if (!midtrans && !qrisMerchant(c.env.QRIS_PAYLOAD ?? '')) throw fail(400, 'Pembayaran belum disiapkan di server ini')
 
   const a = c.get('auth')
@@ -262,7 +262,7 @@ app.post('/orders/:id/checkout', requirePerm('settings'), async c => {
   if (!order || order.status !== 'pending' || order.expires_at <= now) throw fail(409,'Pesanan sudah tidak aktif')
   const key = midtransKey(c.env, order.payment_environment)
   if (order.checkout_url) return c.json({url:order.checkout_url})
-  if (midtransMode(c.env, true) !== order.payment_environment) throw fail(503, 'Pembuatan checkout sedang dinonaktifkan')
+  if (midtransMode(c.env, true, c.get('auth').tenantId) !== order.payment_environment) throw fail(503, 'Pembuatan checkout sedang dinonaktifkan')
   const db = c.env.DB
   const reserved = await db.prepare("UPDATE orders SET checkout_started_at=? WHERE id=? AND status='pending' AND checkout_url IS NULL AND (checkout_started_at IS NULL OR checkout_started_at < ?)").bind(now,id,now-20000).run()
   if (!reserved.meta.changes) throw fail(409,'Checkout sedang disiapkan')

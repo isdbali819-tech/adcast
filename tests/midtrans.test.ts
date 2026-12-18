@@ -41,6 +41,15 @@ describe('Midtrans live isolation', () => {
     expect(midtransMode(env, true)).toBe('production')
     expect(() => midtransKey(env, 'sandbox')).toThrow()
   })
+  it('allows new live orders only for the designated pilot tenant until general enablement', () => {
+    const env = { MIDTRANS_MODE: 'production', MIDTRANS_PRODUCTION_SERVER_KEY: 'live', MIDTRANS_LIVE_ENABLED: 'pilot', MIDTRANS_PILOT_TENANT: 'pilot-id' } as Bindings
+    expect(midtransMode(env, true, 'pilot-id')).toBe('production')
+    expect(midtransMode(env, true, 'another-tenant')).toBeNull()
+    expect(midtransMode(env, true)).toBeNull()
+    expect(midtransMode(env)).toBe('production')
+    env.MIDTRANS_LIVE_ENABLED = '0'
+    expect(midtransMode(env, true, 'pilot-id')).toBeNull()
+  })
   it('rejects sandbox redirects for production checkout', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ redirect_url: 'https://app.sandbox.midtrans.com/snap/v2/vtweb/test' })))
     await expect(createCheckout(key, id, amount, 'production')).rejects.toThrow()

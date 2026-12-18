@@ -3,7 +3,7 @@
   "name": "cast",
   "workers_dev": false,
   "keep_vars": true,
-  "vars": { "MIDTRANS_MODE": "production", "MIDTRANS_LIVE_ENABLED": "0" },
+  "vars": { "MIDTRANS_MODE": "production", "MIDTRANS_LIVE_ENABLED": "pilot", "MIDTRANS_PILOT_TENANT": "458d19099d150322" },
   // Uncomment and fill in your Cloudflare account id when the login has more than one account.
   // "account_id": "<your-cloudflare-account-id>",
 

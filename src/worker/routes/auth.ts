@@ -314,7 +314,7 @@ async function me(c: Ctx) {
     storageAdmin: tenantDriveEnabled && (a.isOwner || (isPlatformAdmin(c.env, user.email) && canManageDrive(c.env, a, origin))),
     driveUpload,
     managedStorageAdmin: driveEnabled && isPlatformAdmin(c.env, user.email),
-    billing: Boolean(midtransMode(c.env, true) || qrisMerchant(c.env.QRIS_PAYLOAD ?? '')),
+    billing: Boolean(midtransMode(c.env, true, a.tenantId) || qrisMerchant(c.env.QRIS_PAYLOAD ?? '')),
     push: { publicKey: c.env.VAPID_PUBLIC_KEY ?? null },
     integrations: {
       googleClientId: c.env.GOOGLE_CLIENT_ID ?? null,

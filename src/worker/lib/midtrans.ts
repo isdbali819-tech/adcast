@@ -6,9 +6,9 @@ const settings = {
   sandbox: { app: 'https://app.sandbox.midtrans.com', api: 'https://api.sandbox.midtrans.com', origin: 'https://adcast-main-qa.isdbali819.workers.dev', payments: ['shopeepay', 'bca_va', 'bni_va', 'echannel'] },
   production: { app: 'https://app.midtrans.com', api: 'https://api.midtrans.com', origin: 'https://tv.yudisadi.my.id', payments: ['other_qris', 'bni_va', 'echannel'] },
 }
-export function midtransMode(env: Bindings, forNew = false): MidtransMode | null {
+export function midtransMode(env: Bindings, forNew = false, tenantId?: string): MidtransMode | null {
   if (env.MIDTRANS_MODE === 'sandbox' && env.MIDTRANS_SANDBOX_SERVER_KEY?.trim()) return 'sandbox'
-  if (env.MIDTRANS_MODE === 'production' && env.MIDTRANS_PRODUCTION_SERVER_KEY?.trim() && (!forNew || env.MIDTRANS_LIVE_ENABLED === '1')) return 'production'
+  if (env.MIDTRANS_MODE === 'production' && env.MIDTRANS_PRODUCTION_SERVER_KEY?.trim() && (!forNew || env.MIDTRANS_LIVE_ENABLED === '1' || (env.MIDTRANS_LIVE_ENABLED === 'pilot' && !!tenantId && tenantId === env.MIDTRANS_PILOT_TENANT))) return 'production'
   return null
 }
 export function midtransKey(env: Bindings, mode: unknown): string {

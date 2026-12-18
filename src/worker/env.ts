@@ -32,6 +32,7 @@ export type Bindings = {
   MIDTRANS_PRODUCTION_SERVER_KEY?: string
   MIDTRANS_MODE?: string
   MIDTRANS_LIVE_ENABLED?: string
+  MIDTRANS_PILOT_TENANT?: string
   ADMIN_EMAILS?: string
   QA_ADDITIONAL_ADMIN_EMAIL?: string
 }

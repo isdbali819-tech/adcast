@@ -91,6 +91,7 @@ type YTPlayer = {
   mute(): void
   unMute(): void
   getCurrentTime(): number
+  getVideoUrl(): string
   destroy(): void
 }
 

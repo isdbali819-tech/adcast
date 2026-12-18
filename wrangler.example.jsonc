@@ -9,7 +9,7 @@
 
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
   "observability": { "enabled": true },
 
   // 02:00 WIB: delete uploads of plans that ended more than 30 days ago.

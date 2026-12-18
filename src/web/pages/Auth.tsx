@@ -1,12 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { KeyRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { api, useAuthConfig } from '../lib/api'
 import { Button, FormError, Input } from '../ui'
 
 const OAUTH_ERRORS: Record<string, string> = {
   google_dibatalkan: 'Masuk dengan Google dibatalkan. Silakan coba lagi.',
   google_gagal: 'Google tidak bisa memverifikasi akun Anda. Pastikan email Google sudah terverifikasi.',
+  pendaftaran_ditutup: 'Akun Google ini belum terdaftar di lingkungan uji. Gunakan akun pilot.',
   tanpa_usaha: 'Akun ini tidak terhubung ke usaha mana pun. Minta admin usaha Anda untuk menambahkan Anda kembali.',
 }
 
@@ -53,11 +55,22 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const google = config.data?.google === true
   const showEmailForm = step === 'form' && (withEmail || !google)
 
+  const signupAllowed = config.data?.signup !== false
+  if (mode === 'register' && !signupAllowed) return <Navigate to="/masuk" replace />
+
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.1fr]">
       <main className="flex items-center px-5 py-10 sm:px-10">
         <div className="mx-auto w-full max-w-sm">
-          <p className="text-lg font-bold">AdCast</p>
+          <div className="flex min-h-11 items-center justify-between">
+            <p className="text-lg font-bold">AdCast</p>
+            {step === 'form' && mode === 'login' && (
+              <Link to="/admin/masuk" aria-label="Masuk sebagai Super Admin" title="Masuk sebagai Super Admin"
+                className="inline-flex size-11 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-ink focus-visible:ring-2 focus-visible:ring-brand">
+                <KeyRound className="size-4" aria-hidden="true" />
+              </Link>
+            )}
+          </div>
           <h1 className="mt-8 text-3xl font-bold tracking-tight">
             {step === '2fa' ? 'Verifikasi dua langkah' : mode === 'login' ? 'Masuk ke dashboard' : 'Daftarkan usaha Anda'}
           </h1>
@@ -129,7 +142,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             )}
           </div>
 
-          {step === 'form' && (
+          {step === 'form' && (mode === 'register' || signupAllowed) && (
             <p className="mt-8 text-muted">
               {mode === 'login' ? 'Belum punya akun? ' : 'Sudah punya akun? '}
               <Link to={mode === 'login' ? '/daftar' : '/masuk'} className="font-semibold text-ink underline">

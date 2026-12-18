@@ -1,4 +1,4 @@
-import { Megaphone, Pause, Play, Send, Square } from 'lucide-react'
+import { Megaphone, Pause, Play, Send, Square, Tv, TriangleAlert } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { Target } from '../../shared/types'
@@ -70,7 +70,7 @@ export default function Monitor() {
   const all = devices.data
   const count = (...states: ScreenState[]) => all.filter((d) => states.includes(screenState(d.live))).length
   const online = all.length - count('offline', 'never')
-  const troubled = count('offline', 'error')
+  const attention = all.filter((d) => ['offline', 'error'].includes(screenState(d.live)))
   const opened = all.find((d) => d.id === openId)
   const latestNotice = notices.data?.[0]
 
@@ -78,12 +78,6 @@ export default function Monitor() {
     <>
       <PageHeader
         title="Pantau"
-        lead={
-          all.length
-            ? `${online} dari ${all.length} layar online, ${count('playing')} sedang memutar.` +
-              (troubled ? ` ${troubled} layar perlu dicek.` : '')
-            : undefined
-        }
         action={
           mayBroadcast &&
           all.length > 0 && (
@@ -130,6 +124,31 @@ export default function Monitor() {
         </p>
       )}
 
+      {all.length > 0 && <>
+        <div className="mb-4 grid grid-cols-2 gap-3">
+          <div className="app-card flex items-center gap-3">
+            <Tv className="size-5 shrink-0 text-ok" aria-hidden />
+            <p className="font-semibold"><span className="tabular-nums">{online}</span> Online</p>
+          </div>
+          <div className="app-card flex items-center gap-3">
+            <Tv className="size-5 shrink-0 text-muted" aria-hidden />
+            <p className="font-semibold"><span className="tabular-nums">{all.length - online}</span> Offline</p>
+          </div>
+        </div>
+        {attention.length > 0 && <section className="mb-6 grid gap-3">
+          <h2 className="app-section-title">Perlu perhatian</h2>
+          {attention.map((device) => <article key={device.id} className="app-card flex flex-wrap items-center gap-3">
+            <TriangleAlert className="size-5 shrink-0 text-warn" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate font-semibold">{device.name}</h3>
+              <p className="text-sm text-warn">{STATE_LABEL[screenState(device.live)]}</p>
+              {device.live?.lastSeen && <p className="text-xs text-muted">Terakhir terlihat {formatAgo(device.live.lastSeen)}</p>}
+            </div>
+            <Button small onClick={() => setOpenId(device.id)}>Lihat layar</Button>
+          </article>)}
+        </section>}
+      </>}
+
       {all.length === 0 ? (
         <Empty
           title="Belum ada layar yang terhubung"
@@ -147,7 +166,8 @@ export default function Monitor() {
           Buka halaman pemutar di TV, lalu masukkan kode yang muncul di layarnya lewat menu Layar.
         </Empty>
       ) : (
-        <div className="grid gap-9">
+        <div className="grid gap-6">
+          <h2 className="app-section-title">Layar per cabang</h2>
           {branches.data
             .map((branch) => ({ branch, list: all.filter((d) => d.branchId === branch.id) }))
             .filter((group) => group.list.length)
@@ -171,7 +191,7 @@ export default function Monitor() {
                       </div>
                     )}
                   </div>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {list.map((d) => (
                       <ScreenTile key={d.id} device={d} media={media.data?.items} onClick={() => setOpenId(d.id)} />
                     ))}

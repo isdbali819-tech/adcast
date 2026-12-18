@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn, Layers, Plus, Trash2 } from 'lucide-react'
+import { ChartNoAxesColumn, Layers, Plus, Trash2, Tv } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { CITIES } from '../../shared/cities'
@@ -6,9 +6,9 @@ import { clockLabel, todaysPrayers } from '../../shared/prayer'
 import { TICKER_SPEEDS, TIMEZONES, type Timezone } from '../../shared/types'
 import { nowPlaying } from '../components'
 import { api, can, useBranches, useDevices, useGroups, useMe, useMedia, type Branch, type Device, type Group } from '../lib/api'
-import { screenState, STATE_COLOR, STATE_LABEL } from '../lib/format'
+import { formatAgo, screenState, STATE_COLOR, STATE_LABEL } from '../lib/format'
 import { takePairCode } from '../lib/pairing'
-import { Button, Check, Empty, Failed, Input, Loading, Modal, PageHeader, Select, useAction } from '../ui'
+import { Button, Check, Empty, Failed, Input, Loading, Modal, PageHeader, SearchField, Select, useAction } from '../ui'
 
 export default function Screens() {
   const me = useMe()
@@ -18,6 +18,7 @@ export default function Screens() {
   const media = useMedia()
   const { run } = useAction()
   const [params, setParams] = useSearchParams()
+  const [search, setSearch] = useState('')
   const [pairing, setPairing] = useState(false)
   const [pairCode, setPairCode] = useState('')
   const [editing, setEditing] = useState<Device | null>(null)
@@ -44,6 +45,9 @@ export default function Screens() {
   }
 
   const limit = me.data?.tenant.limits.maxDevices
+  const query = search.trim().toLocaleLowerCase('id')
+  const matchingDevice = (d: Device, branch: Branch) => [d.name, branch.name]
+    .some((name) => name.toLocaleLowerCase('id').includes(query))
   const playerUrl = `${location.origin}/player`
 
   const removeDevice = (d: Device) => {
@@ -63,27 +67,33 @@ export default function Screens() {
         action={
           mayManage && (
             <>
-              <Button onClick={() => setBranchForm('new')}>Tambah cabang</Button>
-              <Button onClick={() => setGroupsOpen(true)}>
-                <Layers className="size-4" aria-hidden /> Grup layar
-              </Button>
               <Button
                 variant="primary"
+                className="w-full sm:w-auto"
                 onClick={() => {
                   setPairCode('')
                   setPairing(true)
                 }}
               >
-                <Plus className="size-4" aria-hidden /> Hubungkan TV
+                <Plus className="size-4" aria-hidden /> Pasangkan layar
+              </Button>
+              <Button onClick={() => setBranchForm('new')}>Tambah cabang</Button>
+              <Button onClick={() => setGroupsOpen(true)}>
+                <Layers className="size-4" aria-hidden /> Grup layar
               </Button>
             </>
           )
         }
       />
 
-      <div className="grid gap-8">
+      <div className="mb-4"><SearchField label="Cari layar atau cabang" value={search} onChange={setSearch} /></div>
+      {query && !devices.data.some((d) => branches.data.some((b) => b.id === d.branchId && matchingDevice(d, b))) &&
+        <Empty title="Tidak ada layar yang cocok">Coba nama layar atau cabang lain.</Empty>}
+      <div className="grid gap-6">
         {branches.data.map((branch) => {
           const list = devices.data.filter((d) => d.branchId === branch.id)
+          const visible = query ? list.filter((d) => matchingDevice(d, branch)) : list
+          if (query && !visible.length) return null
           return (
             <section key={branch.id} aria-labelledby={`layar-${branch.id}`}>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2">
@@ -110,16 +120,18 @@ export default function Screens() {
               {list.length === 0 ? (
                 <p className="py-3 text-muted">Belum ada layar di cabang ini.</p>
               ) : (
-                <ul className="divide-y divide-line">
-                  {list.map((d) => {
+                <ul className="grid gap-3">
+                  {visible.map((d) => {
                     const state = screenState(d.live)
                     const now = nowPlaying(d, media.data?.items)
                     return (
-                      <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <li key={d.id} className="app-card flex flex-wrap items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
-                          {now?.src && (
-                            <img src={now.src} alt="" loading="lazy" className="h-10 w-16 shrink-0 rounded object-cover" />
-                          )}
+                          {now?.src ? (
+                            <img src={now.src} alt="" loading="lazy" className="h-12 w-16 shrink-0 rounded-md object-cover" />
+                          ) : <span className="grid size-12 shrink-0 place-items-center rounded-md bg-sunken text-muted">
+                            <Tv className="size-5" aria-hidden />
+                          </span>}
                           <div className="min-w-0">
                             <p className="flex flex-wrap items-center gap-2 font-semibold">
                               {d.name}
@@ -130,6 +142,9 @@ export default function Screens() {
                               )}
                             </p>
                             <p className={`text-sm font-semibold ${STATE_COLOR[state]}`}>{STATE_LABEL[state]}</p>
+                            {state === 'offline' && d.live?.lastSeen && <p className="text-xs text-muted">
+                              Terakhir terlihat {formatAgo(d.live.lastSeen)}
+                            </p>}
                             {now && <p className="truncate text-sm text-muted">{now.title}</p>}
                             {!d.covered && (
                               <p className="text-sm font-medium text-warn">
@@ -141,7 +156,7 @@ export default function Screens() {
                         <div className="flex flex-wrap gap-2">
                           <Link
                             to={`/layar/${d.id}`}
-                            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-semibold hover:bg-sunken sm:min-h-9"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-semibold hover:bg-sunken "
                           >
                             <ChartNoAxesColumn className="size-4" aria-hidden /> Statistik
                           </Link>

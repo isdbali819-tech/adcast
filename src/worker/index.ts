@@ -1,12 +1,15 @@
+import storageQuota from './routes/storage-quota'
+import platform from './routes/platform'
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import type { AppEnv, Bindings } from './env'
-import { purgeLapsedUploads } from './lib/purge'
+import { purgeDriveUploads, purgeLapsedUploads } from './lib/purge'
 import admin from './routes/admin'
+import { storageRoutes } from './routes/storage'
 import announcements from './routes/announcements'
 import auth from './routes/auth'
-import billing from './routes/billing'
+import billing, { midtransWebhook } from './routes/billing'
 import content from './routes/content'
 import devices from './routes/devices'
 import media from './routes/media'
@@ -26,11 +29,17 @@ app.onError((err, c) => {
 app.route('/api/player', playerApi)
 app.route('/media', mediaFiles)
 
+// Midtrans notifications are verified by querying Midtrans with the server key.
+app.route('/api/billing/midtrans/notification', midtransWebhook)
 app.use('/api/*', csrf())
 app.route('/api/ws', dashboardWs)
 app.route('/api/auth', auth)
 app.route('/api/media', media)
 app.route('/api/billing', billing)
+app.route('/api/storage', storageRoutes('production'))
+app.route('/api/platform/storage-quotas', storageQuota)
+app.route('/api/platform/portal/drive', storageRoutes('production', true))
+app.route('/api/platform/portal', platform)
 app.route('/api', devices)
 app.route('/api', content)
 app.route('/api/announcements', announcements)
@@ -42,5 +51,6 @@ export default {
   fetch: app.fetch,
   scheduled(_event: ScheduledController, env: Bindings, ctx: ExecutionContext) {
     ctx.waitUntil(purgeLapsedUploads(env))
+    ctx.waitUntil(purgeDriveUploads(env))
   },
 } satisfies ExportedHandler<Bindings>

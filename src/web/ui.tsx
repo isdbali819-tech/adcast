@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { LoaderCircle, X } from 'lucide-react'
+import { LoaderCircle, Search, X } from 'lucide-react'
 import {
   createContext,
   useCallback,
@@ -31,8 +31,7 @@ export function Button({ variant = 'plain', busy, small, className, children, di
       disabled={disabled || busy}
       className={cx(
         'inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55',
-        // Compact only where a pointer is likely; touch screens keep the full 44px target.
-        small ? 'min-h-11 px-3 text-sm sm:min-h-9' : 'min-h-11 px-4 text-[0.95rem]',
+        small ? 'min-h-11 px-3 text-sm' : 'min-h-11 px-4 text-sm',
         variant === 'primary' && 'bg-brand text-on-brand hover:brightness-110',
         variant === 'plain' && 'border border-line bg-surface text-ink hover:bg-sunken',
         variant === 'danger' && 'border border-bad/50 bg-surface text-bad hover:bg-bad/10',
@@ -46,7 +45,24 @@ export function Button({ variant = 'plain', busy, small, className, children, di
 }
 
 const control =
-  'min-h-11 w-full rounded-md border border-line bg-surface px-3 text-[0.95rem] text-ink placeholder:text-muted/70 disabled:opacity-60'
+  'min-h-11 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted/70 disabled:opacity-60'
+
+export function SearchField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <label className="relative block">
+    <span className="sr-only">{label}</span>
+    <Search className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted" aria-hidden />
+    <input type="search" placeholder={label} value={value} onChange={(event) => onChange(event.target.value)}
+      className={cx(control, 'pl-9')} />
+  </label>
+}
+
+export function FilterPill({ active, children, onClick }: { active: boolean; children: ReactNode; onClick: () => void }) {
+  return <button type="button" aria-pressed={active} onClick={onClick}
+    className={cx('min-h-11 rounded-full border px-4 text-sm font-semibold',
+      active ? 'border-transparent bg-brand text-on-brand' : 'border-line bg-surface text-muted hover:text-ink')}>
+    {children}
+  </button>
+}
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
   const id = useId()
@@ -139,12 +155,12 @@ export function Modal({
 
 export function PageHeader({ title, lead, action }: { title: string; lead?: ReactNode; action?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">{title}</h1>
-        {lead && <p className="mt-1 max-w-2xl text-muted">{lead}</p>}
+        <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">{title}</h1>
+        {lead && <p className="mt-1 max-w-2xl text-sm text-muted">{lead}</p>}
       </div>
-      {action && <div className="flex flex-wrap gap-2">{action}</div>}
+      {action && <div className="flex w-full flex-wrap gap-2 sm:w-auto">{action}</div>}
     </header>
   )
 }

@@ -24,7 +24,7 @@ type Info = {
   ticker?: Ticker | null
   prayer?: PrayerConfig | null
   hours?: OpeningHours | null
-  tenant: { name: string; brandColor: string; logoUrl: string | null }
+  tenant: { name: string; brandColor: string; logoUrl: string | null; showNameOnTv?: boolean }
 }
 
 const STATS_EVERY = 10 * 60_000
@@ -142,7 +142,7 @@ function Pairing({ onPaired }: { onPaired: (token: string) => void }) {
   )
 }
 
-type View = { phase: 'idle' | 'waiting' | 'playing' | 'paused' | 'error'; item?: CmdItem; error?: string }
+type View = { phase: 'idle' | 'waiting' | 'playing' | 'paused' | 'error'; item?: CmdItem; error?: string; commandId?: string; presented?: boolean; sequence?: number }
 
 const STATUS: Record<View['phase'], PlayerStatus> = {
   idle: 'idle',
@@ -166,9 +166,11 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
   const [closed, setClosed] = useState<{ open: string; text: string | null } | null>(null)
   const [sideSrc, setSideSrc] = useState<string | null>(null)
 
+  const presentationSequence = useRef(0)
   const video = useRef<HTMLVideoElement>(null)
   const ytHost = useRef<HTMLDivElement>(null)
   const yt = useRef<YTPlayer | null>(null)
+  const confirmYouTube = useRef<((videoId: string | undefined) => void) | null>(null)
   const ws = useRef<WebSocket | null>(null)
   const clockOffset = useRef(0)
   const handlers = useRef({ ended: () => {}, failed: (_message: string) => {} })
@@ -183,11 +185,13 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
 
   const report = useCallback(() => {
     const { view, cmd, cached, closed } = latest.current
+    const presented = view.presented === true && view.commandId === cmd?.id
     send({
       t: 'state',
       state: {
-        status: closed ? 'closed' : STATUS[view.phase],
-        cmdId: cmd?.id,
+        status: closed ? 'closed' : view.phase === 'playing' && !presented ? 'loading' : STATUS[view.phase],
+        cmdId: view.commandId ?? cmd?.id,
+        presented,
         mediaId: view.item?.mediaId,
         title: view.item?.title,
         position: video.current?.currentTime,
@@ -198,12 +202,17 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
   }, [send])
 
   useEffect(() => {
+    let stopped = false
+    let checked = 0
     const check = async () => {
+      const request = ++checked
       try {
-        const res = await fetch('/api/player/me', { headers: { authorization: `Bearer ${token}` } })
+        const res = await fetch('/api/player/me', { cache: 'no-store', headers: { authorization: `Bearer ${token}` } })
+        if (stopped || request !== checked) return
         if (res.status === 401) return onRevoked()
         if (!res.ok) return
         const data = (await res.json()) as Info
+        if (stopped || request !== checked) return
         localStorage.setItem(INFO_KEY, JSON.stringify(data))
         setInfo(data)
       } catch {
@@ -213,7 +222,6 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
 
     refresh.current = () => void check()
 
-    let stopped = false
     let retry: ReturnType<typeof setTimeout>
     let ping: ReturnType<typeof setInterval>
     let attempt = 0
@@ -366,6 +374,7 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
     syncCache(cmd, token, setCached)
 
     const stopYouTube = () => {
+      confirmYouTube.current = null
       try {
         yt.current?.pauseVideo()
       } catch {
@@ -423,16 +432,18 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
       if (!paused) later(() => turn === shown && handlers.current.ended(), Math.max(1, (item.duration ?? 10) - offset) * 1000)
     }
 
-    const playFile = async (item: CmdItem, offset: number, paused: boolean) => {
+    const playFile = async (item: CmdItem, offset: number, paused: boolean, confirm: () => void) => {
+      const turn = shown
       stopYouTube()
       const src = await sourceFor(item, token)
-      if (cancelled) return
+      if (cancelled || turn !== shown) return
       if (el.dataset.mediaId !== item.mediaId) {
         el.dataset.mediaId = item.mediaId
         el.src = src
       }
       el.loop = cmd.items.length === 1
       const seek = () => {
+        if (cancelled || turn !== shown) return
         if (Math.abs(el.currentTime - offset) > 0.7) el.currentTime = offset
       }
       if (el.readyState >= 1) seek()
@@ -441,21 +452,29 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
       try {
         await el.play()
       } catch (err) {
-        if ((err as DOMException).name !== 'NotAllowedError') return
+        if (cancelled || turn !== shown) return
+        if ((err as DOMException).name !== 'NotAllowedError') throw err
         // Browsers block autoplay with sound until someone presses a key; start silent rather than not at all.
         el.muted = true
         setMuted(true)
-        await el.play().catch(() => {})
+        await el.play()
       }
+      confirm()
     }
 
-    const playYouTube = async (item: CmdItem, offset: number, paused: boolean) => {
+    const playYouTube = async (item: CmdItem, offset: number, paused: boolean, confirm: () => void) => {
+      const turn = shown
+      confirmYouTube.current = null
       el.pause()
       el.removeAttribute('src')
       delete el.dataset.mediaId
       await loadYouTubeApi()
-      if (cancelled) return
+      if (cancelled || turn !== shown) return
       const begin = (player: YTPlayer) => {
+        if (cancelled || turn !== shown) return
+        confirmYouTube.current = (videoId) => {
+          if (!paused && videoId === item.youtubeId) confirm()
+        }
         player.loadVideoById(item.youtubeId!)
         if (offset > 1) player.seekTo(offset, true)
         if (paused) later(() => player.pauseVideo(), 800)
@@ -477,8 +496,12 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
               setMuted(true)
             }, 4000)
           },
-          onStateChange: (e: { data: number }) => {
+          onStateChange: (e: { data: number; target: YTPlayer }) => {
             state = e.data
+            if (e.data === 1) {
+              const url = e.target.getVideoUrl()
+              if (url) confirmYouTube.current?.(new URL(url).searchParams.get('v') ?? undefined)
+            }
             if (e.data === 0) handlers.current.ended()
           },
           onError: () => handlers.current.failed('Video YouTube tidak bisa diputar di TV ini'),
@@ -488,20 +511,27 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
 
     const show = (at: number, offset: number, paused: boolean) => {
       index = at
-      shown++
+      const turn = ++shown
       const item = cmd.items[at]
-      setView({ phase: paused ? 'paused' : 'playing', item })
-      if (item.kind !== 'image') setImageSrc(null)
+      const next: View = {
+        phase: paused ? 'paused' : 'playing', item, commandId: cmd.id, sequence: ++presentationSequence.current,
+      }
+      setView(next)
+      setImageSrc(null)
+      const confirm = () => {
+        if (!cancelled && turn === shown) setView((current) => current === next ? { ...current, presented: true } : current)
+      }
       const play = item.kind === 'youtube' ? playYouTube : item.kind === 'image' ? playImage : playFile
-      const run = play(item, offset, paused)
-      run.catch((err: Error) => handlers.current.failed(err.message))
+      play(item, offset, paused, confirm).catch((err: Error) => {
+        if (!cancelled && turn === shown) handlers.current.failed(err.message)
+      })
     }
 
     handlers.current = {
       ended: () => show((index + 1) % cmd.items.length, 0, false),
       failed: (message) => {
         if (cancelled) return
-        setView({ phase: 'error', item: cmd.items[index], error: message })
+        setView({ phase: 'error', item: cmd.items[index], commandId: cmd.id, error: message })
         // Skip the broken item; a lone item gets retried in case the network comes back.
         later(() => show((index + 1) % cmd.items.length, 0, false), cmd.items.length > 1 ? 4000 : 15_000)
       },
@@ -513,7 +543,7 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
     } else {
       const wait = cmd.startAt - serverNow()
       if (wait > 150) {
-        setView({ phase: 'waiting', item: cmd.items[0] })
+        setView({ phase: 'waiting', item: cmd.items[0], commandId: cmd.id })
         const first = cmd.items[0]
         if (first.kind === 'file') {
           void sourceFor(first, token).then((src) => {
@@ -588,6 +618,7 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
     }
   }, [])
 
+  const showNameOnTv = info?.tenant.showNameOnTv !== false
   const brand = info?.tenant.brandColor ?? '#0f766e'
   const showVideo = view.item?.kind === 'file' && view.phase !== 'idle'
   const showYouTube = view.item?.kind === 'youtube' && view.phase !== 'idle'
@@ -643,8 +674,11 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
         <div ref={ytHost} className={`pointer-events-none absolute inset-0 ${showYouTube ? '' : 'invisible'}`} />
         {imageSrc && view.item?.kind === 'image' && (
           <img
+            key={view.sequence}
             src={imageSrc}
             alt=""
+            onLoad={() => setView((current) => current === view && current.phase === 'playing' && !current.presented
+              ? { ...current, presented: true } : current)}
             onError={() => handlers.current.failed('Foto tidak bisa ditampilkan')}
             className="absolute inset-0 size-full bg-black object-contain"
           />
@@ -675,7 +709,7 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
         <div className="absolute inset-0 grid place-items-center p-[5vw] text-center" style={{ background: brand, color: readableOn(brand) }}>
           <div>
             {info?.tenant.logoUrl && <img src={info.tenant.logoUrl} alt="" className="mx-auto mb-[2.5vw] h-[14vw] object-contain" />}
-            <p className="text-[5vw] leading-tight font-bold">{info?.tenant.name ?? 'AdCast'}</p>
+            {showNameOnTv && <p className="text-[5vw] leading-tight font-bold">{info?.tenant.name ?? 'AdCast'}</p>}
             <p className="mt-[2vw] text-[3vw] font-semibold tabular-nums">{formatClock(now)}</p>
             <p className="mt-[1.5vw] text-[1.6vw]">
               {info?.device.name}
@@ -706,7 +740,7 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
             {info?.tenant.logoUrl && (
               <img src={info.tenant.logoUrl} alt="" className="mx-auto mb-[2.5vw] h-[12vw] object-contain" />
             )}
-            <p className="text-[2.6vw] font-semibold">{info?.tenant.name ?? 'AdCast'}</p>
+            {showNameOnTv && <p className="text-[2.6vw] font-semibold">{info?.tenant.name ?? 'AdCast'}</p>}
             <p className="mt-[2vw] text-[7vw] leading-none font-bold">Tutup</p>
             <p className="mt-[2.5vw] text-[2.4vw]">{closed.text ?? `Kami buka lagi pukul ${closed.open}`}</p>
             <p className="mt-[2vw] text-[2vw] font-semibold tabular-nums">{formatClock(now)}</p>

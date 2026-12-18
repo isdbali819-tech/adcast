@@ -13,13 +13,27 @@ export type Bindings = {
   VAPID_PUBLIC_KEY?: string
   VAPID_PRIVATE_KEY?: string
   VAPID_SUBJECT?: string
+  AUTH_SIGNUP_DISABLED?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  DRIVE_CLIENT_ID?: string
+  DRIVE_CLIENT_SECRET?: string
+  DRIVE_KEY?: string
+  DRIVE_ORIGIN?: string
+  DRIVE_OPERATOR?: string
+  DRIVE_HYBRID_ENABLED?: string
+  DRIVE_PILOT_TENANT?: string
+  DRIVE_NEW_TENANTS_SINCE?: string
   GOOGLE_API_KEY?: string
   DROPBOX_APP_KEY?: string
   ONEDRIVE_CLIENT_ID?: string
   QRIS_PAYLOAD?: string
+  MIDTRANS_SANDBOX_SERVER_KEY?: string
+  MIDTRANS_PRODUCTION_SERVER_KEY?: string
+  MIDTRANS_MODE?: string
+  MIDTRANS_LIVE_ENABLED?: string
   ADMIN_EMAILS?: string
+  QA_ADDITIONAL_ADMIN_EMAIL?: string
 }
 
 export type Auth = {
@@ -35,7 +49,7 @@ export type Auth = {
 export type AppEnv = { Bindings: Bindings; Variables: { auth: Auth } }
 export type Ctx = Context<AppEnv>
 
-export const fail = (status: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string) =>
+export const fail = (status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 503, message: string) =>
   new HTTPException(status, { message })
 
 export async function readBody<S extends z.ZodType>(c: Ctx, schema: S): Promise<z.infer<S>> {

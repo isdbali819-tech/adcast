@@ -1,15 +1,22 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { PLANS } from '../../shared/plans'
-import { api, useAdminOrders, useMe, type AdminOrder } from '../lib/api'
+import { api, useMe, type AdminOrder } from '../lib/api'
 import { formatDateTime, formatRupiah } from '../lib/format'
 import { Button, cx, Empty, Failed, Input, Loading, Modal, PageHeader, useAction } from '../ui'
 import { orderStatus } from './Plans'
 
-const decidable = (o: AdminOrder) => o.status === 'pending' || o.status === 'expired'
+const decidable = (o: AdminOrder) => o.provider !== 'midtrans' && (o.status === 'pending' || o.status === 'expired')
 
 export default function Payments() {
   const me = useMe()
-  const orders = useAdminOrders()
+  return <PaymentOrders endpoint="/api/billing/admin/orders" email={me.data?.user.email} />
+}
+
+export function PaymentOrders({ endpoint, email, tenant }: { endpoint: string; email?: string; tenant?: string }) {
+  const orders = useQuery({ queryKey: ['payment-orders', endpoint, tenant], queryFn: () => api<AdminOrder[]>('GET',
+    tenant ? endpoint + '?' + new URLSearchParams({ tenant }) : endpoint),
+    refetchInterval: 60_000 })
   const { run, busy } = useAction()
   const [rejecting, setRejecting] = useState<AdminOrder | null>(null)
 
@@ -18,7 +25,7 @@ export default function Payments() {
 
   const confirmPaid = (o: AdminOrder) => {
     if (!confirm(`Konfirmasi ${formatRupiah(o.amount)} dari "${o.tenantName}" sudah masuk? Paket langsung aktif.`)) return
-    run(() => api('POST', `/api/billing/admin/orders/${o.id}/confirm`), `Paket ${PLANS[o.plan].label} untuk ${o.tenantName} aktif`)
+    run(() => api('POST', `${endpoint}/${o.id}/confirm`), `Paket ${PLANS[o.plan].label} untuk ${o.tenantName} aktif`)
   }
 
   const claimed = orders.data.filter((o) => o.status === 'pending' && o.claimedAt).length
@@ -26,11 +33,11 @@ export default function Payments() {
   return (
     <>
       <PageHeader
-        title="Pembayaran"
-        lead={`${claimed} pesanan menunggu konfirmasi. Cocokkan nominal persis dengan mutasi QRIS, lalu konfirmasi. Halaman ini hanya terlihat oleh ${me.data?.user.email}.`}
+        title={tenant ? "Pembayaran paket tenant" : "Pembayaran"}
+        lead={`${claimed} pesanan menunggu konfirmasi. Cocokkan nominal persis dengan mutasi QRIS, lalu konfirmasi. ${email ? "Akun aktif " + email + "." : ""}`}
       />
       {orders.data.length === 0 ? (
-        <Empty title="Belum ada pesanan">Pesanan paket dari semua usaha akan muncul di sini.</Empty>
+        <Empty title="Belum ada pesanan">{tenant ? "Pesanan paket tenant ini akan muncul di sini." : "Pesanan paket dari semua usaha akan muncul di sini."}</Empty>
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {orders.data.map((o) => {
@@ -81,17 +88,17 @@ export default function Payments() {
           })}
         </ul>
       )}
-      {rejecting && <RejectDialog order={rejecting} onClose={() => setRejecting(null)} />}
+      {rejecting && <RejectDialog endpoint={endpoint} order={rejecting} onClose={() => setRejecting(null)} />}
     </>
   )
 }
 
-function RejectDialog({ order, onClose }: { order: AdminOrder; onClose: () => void }) {
+function RejectDialog({ endpoint, order, onClose }: { endpoint: string; order: AdminOrder; onClose: () => void }) {
   const { run, busy } = useAction()
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const note = new FormData(e.currentTarget).get('note')
-    if (await run(() => api('POST', `/api/billing/admin/orders/${order.id}/reject`, { note }), 'Pesanan ditolak')) onClose()
+    if (await run(() => api('POST', `${endpoint}/${order.id}/reject`, { note }), 'Pesanan ditolak')) onClose()
   }
   return (
     <Modal title={`Tolak ${formatRupiah(order.amount)}`} onClose={onClose}>

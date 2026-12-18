@@ -47,14 +47,20 @@ export type Me = {
     planExpiresAt: number | null
     purgeAt: number | null
     limits: PlanRules
+    storageOverride?: number | null
     brandColor: string
     logoUrl: string | null
     alertThreshold: number
+    showNameOnTv?: boolean
   }
   role: string
   permissions: Permission[]
   tenants: { id: string; name: string }[]
   platformAdmin: boolean
+  storageAdmin: boolean
+  driveUpload: boolean
+  managedStorageAdmin: boolean
+  managedDriveAssigned: boolean
   billing: boolean
   push: { publicKey: string | null }
   integrations: {
@@ -107,6 +113,8 @@ export type Media = {
   width: number | null
   height: number | null
   hasThumb: number
+  storage?: 'drive' | 'r2' | null
+  hasR2Backup?: number
   error: string | null
   startDate: string | null
   endDate: string | null
@@ -152,9 +160,9 @@ export type AdminOrder = Order & { tenantName: string; createdByName: string | n
 
 const get = <T,>(path: string) => () => api<T>('GET', path)
 
-export const useMe = () => useQuery({ queryKey: ['me'], queryFn: get<Me>('/api/auth/me'), retry: false, staleTime: 60_000 })
+export const useMe = () => useQuery({ queryKey: ['me'], queryFn: get<Me>('/api/auth/me'), retry: false, staleTime: 60_000, refetchInterval: 30_000 })
 export const useAuthConfig = () =>
-  useQuery({ queryKey: ['auth-config'], queryFn: get<{ google: boolean }>('/api/auth/config'), staleTime: 60_000 })
+  useQuery({ queryKey: ['auth-config'], queryFn: get<{ google: boolean; signup?: boolean }>('/api/auth/config'), staleTime: 60_000 })
 export const useBranches = () => useQuery({ queryKey: ['branches'], queryFn: get<Branch[]>('/api/branches') })
 export const useGroups = () => useQuery({ queryKey: ['groups'], queryFn: get<Group[]>('/api/groups') })
 export const useMedia = () =>
@@ -163,7 +171,7 @@ export const usePlaylists = () => useQuery({ queryKey: ['playlists'], queryFn: g
 export const useSchedules = () => useQuery({ queryKey: ['schedules'], queryFn: get<Schedule[]>('/api/schedules') })
 export const useRoles = () => useQuery({ queryKey: ['roles'], queryFn: get<Role[]>('/api/roles') })
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: get<User[]>('/api/users') })
-export const useBilling = () => useQuery({ queryKey: ['billing'], queryFn: get<Billing>('/api/billing') })
+export const useBilling = () => useQuery({ queryKey: ['billing'], queryFn: get<Billing>('/api/billing'), refetchInterval: 15_000 })
 export const useAdminOrders = () =>
   useQuery({ queryKey: ['admin-orders'], queryFn: get<AdminOrder[]>('/api/billing/admin/orders'), refetchInterval: 60_000 })
 export const useStats = (days: number) =>

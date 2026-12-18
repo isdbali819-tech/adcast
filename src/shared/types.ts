@@ -22,6 +22,7 @@ export type Timezone = keyof typeof TIMEZONES
 export { PLANS, type Plan } from './plans'
 
 export const UPLOAD_PART_SIZE = 8 * 1024 * 1024
+export const MAX_DRIVE_MOVE_BYTES = 64 * 1024 * 1024
 
 export type CmdItem = {
   mediaId: string
@@ -82,6 +83,7 @@ export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error' |
 export type Reported = {
   status: PlayerStatus
   cmdId?: string
+  presented?: boolean
   mediaId?: string
   title?: string
   position?: number

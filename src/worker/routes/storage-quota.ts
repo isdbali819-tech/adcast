@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { audit, fail, readBody, type AppEnv } from '../env'
+import { driveEnabledForTenant } from '../lib/drive'
 import { storagePlanLimit } from '../lib/storage-quota'
 import { requireAuth } from '../session'
 import { requirePlatformAdmin } from './billing'
@@ -46,6 +47,7 @@ app.put('/:id/managed-drive', async (c) => {
   if (account === null) {
     await db.prepare('DELETE FROM tenant_managed_drive WHERE tenant=?').bind(tenant).run()
   } else {
+    if (!(await driveEnabledForTenant(c.env, tenant))) throw fail(409, 'Drive belum tersedia untuk tenant ini')
     const saved = await db.prepare(`INSERT INTO tenant_managed_drive (tenant, account)
       SELECT ?,id FROM storage_accounts WHERE id=? AND platform_managed=1 AND provider='gdrive'
       ON CONFLICT(tenant) DO UPDATE SET account=excluded.account`).bind(tenant, account).run()

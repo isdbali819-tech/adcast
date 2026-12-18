@@ -1,14 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "adcast-main-qa",
-  "workers_dev": true,
+  "name": "cast",
+  "workers_dev": false,
   "keep_vars": true,
-  "vars": { "AUTH_SIGNUP_DISABLED": "1", "DRIVE_HYBRID_ENABLED": "1", "DRIVE_ORIGIN": "https://adcast-main-qa.isdbali819.workers.dev" },
+  "vars": { "MIDTRANS_MODE": "production", "MIDTRANS_LIVE_ENABLED": "0" },
   // Uncomment and fill in your Cloudflare account id when the login has more than one account.
   // "account_id": "<your-cloudflare-account-id>",
 
   // Uncomment to serve the dashboard from your own domain (needs the zone on the same account).
-  "routes": [],
+  "routes": [{ "pattern": "tv.yudisadi.my.id", "custom_domain": true }],
 
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
@@ -16,7 +16,7 @@
   "observability": { "enabled": true },
 
   // 02:00 WIB: delete uploads of plans that ended more than 30 days ago.
-  "triggers": { "crons": [] },
+  "triggers": { "crons": ["0 19 * * *"] },
 
   // Payment is a secret, never a var: wrangler secret put QRIS_PAYLOAD
 
@@ -28,12 +28,12 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "adcast-main-qa",
-      "database_id": "fff8d12f-ddf3-4264-bf2b-359eb36b768d",
+      "database_name": "adcast",
+      "database_id": "46fbec03-1b03-4176-8c6b-11c15e6dfe3e",
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "adcast-main-qa" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "adcast-media" }],
   "durable_objects": {
     "bindings": [{ "name": "HUB", "class_name": "TenantHub" }]
   },

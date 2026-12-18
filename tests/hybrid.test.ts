@@ -1,6 +1,7 @@
 import productionAuth from '../src/worker/routes/auth'
 import { storageRoutes } from '../src/worker/routes/storage'
-import { mediaFiles } from '../src/worker/routes/player'
+import { mediaFiles, playerApi } from '../src/worker/routes/player'
+import tenantAdmin from '../src/worker/routes/admin'
 import { purgeDriveUploads } from '../src/worker/lib/purge'
 import productionQuota from '../src/worker/routes/storage-quota'
 import productionMedia from '../src/worker/routes/media'
@@ -10,7 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import stage from '../staging/worker'
 import { access, chunk, reserve, interval, sweep } from '../staging/videos'
 import { hashPassword, newToken, sha256 } from '../src/worker/lib/crypto'
-import { driveKey, seal } from '../src/worker/lib/drive'
+import { driveEnabledForTenant, driveKey, seal } from '../src/worker/lib/drive'
 import type { Bindings } from '../src/worker/env'
 
 const origin = 'https://stage.example'
@@ -672,9 +673,21 @@ it.each(['tenant', 'managed'] as const)('routes uploads to %s Drive, streams TV 
       headers: { Cookie: 'adcast_session=one' },
     }, env)
     expect(await me.json()).toMatchObject({ storageAdmin: true, driveUpload: false })
-    expect(await (await route('/', 'GET')).json()).toMatchObject({ items: [{ id, storage: null }] })
+    db.exec(`INSERT INTO media (id,tenant_id,title,kind,status,r2_key,created_at)
+      VALUES ('r2-fixture','t','Fallback','file','ready','private-r2',0);
+      UPDATE media SET r2_key='private-backup' WHERE id!='r2-fixture' AND tenant_id='t'`)
+    expect(await (await route('/', 'GET')).json()).toMatchObject({
+      items: [{ id, storage: 'drive', hasR2Backup: 1 }, { id: 'r2-fixture', storage: 'r2', hasR2Backup: 0 }],
+    })
+    expect(await (await route('/', 'GET', undefined, 'cross')).json()).toMatchObject({ items: [] })
+    env.ADMIN_EMAILS = ''
+    expect(await (await route('/', 'GET')).json()).toMatchObject({
+      items: [{ id, storage: null, hasR2Backup: 0 }, { id: 'r2-fixture', storage: null, hasR2Backup: 0 }],
+    })
     db.exec("DELETE FROM tenant_managed_drive WHERE tenant='t'")
-    expect(await (await route('/', 'GET')).json()).toMatchObject({ items: [{ id, storage: null }] })
+    expect(await (await route('/', 'GET')).json()).toMatchObject({
+      items: [{ id, storage: null }, { id: 'r2-fixture', storage: 'r2' }],
+    })
     // Turning off new Drive uploads must leave existing Drive media readable.
     env.DRIVE_HYBRID_ENABLED = '0'
   }
@@ -826,6 +839,7 @@ it('prevents both direct and Google registration when QA signup is disabled', as
 
 it('keeps the managed Drive registry and assignment restricted to platform admins', async () => {
   env.DRIVE_HYBRID_ENABLED = '1'
+  env.DRIVE_PILOT_TENANT = 't'
   delete env.DRIVE_OPERATOR
   const storage = storageRoutes('production')
   const context = { waitUntil() {} } as ExecutionContext
@@ -844,14 +858,220 @@ it('keeps the managed Drive registry and assignment restricted to platform admin
   const accounts = await (await request('/?managed=1')).json() as { id: string }[]
   expect(accounts).toHaveLength(1)
   expect(await (await request('/')).json()).toEqual([])
-  const assign = () => productionQuota.request(origin + '/t/managed-drive', {
+  const assign = (tenant = 't') => productionQuota.request(origin + '/' + tenant + '/managed-drive', {
     method: 'PUT',
     headers: { Cookie: 'adcast_session=one', Origin: origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ account: accounts[0].id }),
   }, env, context)
+  expect((await storage.request(origin + '/', {
+    headers: { Cookie: 'adcast_session=cross' },
+  }, env, context)).status).toBe(404)
+  expect((await assign('other')).status).toBe(409)
   expect((await assign()).status).toBe(200)
   expect(db.prepare('SELECT account FROM tenant_managed_drive').get()).toEqual({ account: accounts[0].id })
   env.ADMIN_EMAILS = ''
   expect((await assign()).status).toBe(404)
   expect((await request('/?managed=1')).status).toBe(404)
+})
+
+it('moves a Drive video to verified R2 storage while preserving its ID and source on failure', async () => {
+  db.exec(`INSERT INTO drive_tenants VALUES ('drive','t');
+    INSERT INTO media (id,tenant_id,title,kind,status,mime,size,created_at,drive_account,drive_file)
+    VALUES ('move-me','t','Move me','file','ready','video/mp4',4,0,'drive','source-file')`)
+  const bytes = new Uint8Array([1, 2, 3, 4])
+  let corrupt = true
+  const remove = vi.fn(async () => {})
+  Object.assign(env.MEDIA, {
+    createMultipartUpload: async () => ({
+      uploadPart: async (partNumber: number, data: ArrayBuffer) => {
+        expect(new Uint8Array(data)).toEqual(bytes)
+        return { partNumber, etag: 'part' }
+      },
+      complete: async () => ({ size: bytes.byteLength }),
+      abort: async () => {},
+    }),
+    get: async () => ({
+      arrayBuffer: async () => corrupt ? new Uint8Array([4, 3, 2, 1]).buffer : bytes.buffer,
+    }),
+    delete: remove,
+  })
+  google.mockImplementation(async (url: string, request: RequestInit) => {
+    if (url.includes('/token')) return Response.json({ access_token: 'test-token' })
+    expect(request.method ?? 'GET').toBe('GET')
+    expect(new Headers(request.headers).get('Range')).toBe('bytes=0-3')
+    return new Response(bytes, {
+      status: 206,
+      headers: { 'Content-Length': '4', 'Content-Range': 'bytes 0-3/4' },
+    })
+  })
+  const move = (session = 'one', requestOrigin = origin) => productionMedia.request(
+    origin + '/move-me/move-to-r2',
+    { method: 'POST', headers: { Cookie: 'adcast_session=' + session, Origin: requestOrigin } },
+    env,
+    { waitUntil() {} } as ExecutionContext,
+  )
+  const row = () => db.prepare('SELECT drive_account,drive_file,r2_key,drive_lease FROM media WHERE id=?').get('move-me')
+  env.ADMIN_EMAILS = ''
+  expect((await move()).status).toBe(404)
+  env.ADMIN_EMAILS = 'op@example.org'
+  expect((await move('cross')).status).toBe(404)
+  expect((await move('one', 'https://foreign.example')).status).toBe(403)
+  expect((await move()).status).toBe(409)
+  expect(row()).toEqual({ drive_account: 'drive', drive_file: 'source-file', r2_key: null, drive_lease: 0 })
+  expect(remove).toHaveBeenCalledOnce()
+  corrupt = false
+  expect((await move()).status).toBe(200)
+  expect(row()).toEqual({
+    drive_account: null, drive_file: null, r2_key: expect.stringMatching(/^t\/t\/m\/move-me\//), drive_lease: 0,
+  })
+  expect((await move()).status).toBe(409)
+  expect(remove).toHaveBeenCalledOnce()
+})
+
+it('switches a verified R2 video to the assigned Drive and returns to its R2 backup without Drive access', async () => {
+  env.DRIVE_HYBRID_ENABLED = '1'
+  env.DRIVE_PILOT_TENANT = 't'
+  db.exec(`UPDATE storage_accounts SET platform_managed=1 WHERE id='drive';
+    INSERT INTO tenant_managed_drive VALUES ('t','drive');
+    INSERT INTO media (id,tenant_id,title,kind,status,mime,size,created_at,r2_key)
+    VALUES ('reverse','t','Reverse','file','ready','video/mp4',4,0,'backup-key')`)
+  const bytes = new Uint8Array([1, 2, 3, 4])
+  let corrupt = true
+  const removed = vi.fn(async () => new Response(null, { status: 200 }))
+  Object.assign(env.MEDIA, {
+    head: async () => ({ size: bytes.byteLength }),
+    get: async () => ({ size: bytes.byteLength, arrayBuffer: async () => bytes.buffer }),
+  })
+  google.mockImplementation(async (url: string, request: RequestInit) => {
+    if (url.includes('/token')) return Response.json({ access_token: 'access' })
+    if (url.includes('generateIds')) return Response.json({ ids: ['target-file'] })
+    if (url.includes('uploadType=resumable'))
+      return new Response(null, { headers: { Location: 'https://www.googleapis.com/upload?fixture=1' } })
+    if (request.method === 'PUT') {
+      expect(new Headers(request.headers).get('Content-Range')).toBe('bytes 0-3/4')
+      expect(new Uint8Array(request.body as ArrayBuffer)).toEqual(bytes)
+      return Response.json({ id: 'target-file', size: '4', mimeType: 'video/mp4' })
+    }
+    if (request.method === 'PATCH') return removed()
+    return new Response(corrupt ? new Uint8Array([4, 3, 2, 1]) : bytes, {
+      status: 206, headers: { 'Content-Length': '4', 'Content-Range': 'bytes 0-3/4' },
+    })
+  })
+  const move = (direction: string, session = 'one') => productionMedia.request(
+    origin + '/reverse/move-to-' + direction,
+    { method: 'POST', headers: { Cookie: 'adcast_session=' + session, Origin: origin } },
+    env,
+    { waitUntil() {} } as ExecutionContext,
+  )
+  const row = () => db.prepare('SELECT drive_account,drive_file,r2_key,drive_lease FROM media WHERE id=?').get('reverse')
+  expect((await move('drive', 'cross')).status).toBe(409)
+  expect((await move('drive')).status).toBe(409)
+  expect(row()).toEqual({ drive_account: null, drive_file: null, r2_key: 'backup-key', drive_lease: 0 })
+  expect(removed).toHaveBeenCalledOnce()
+  corrupt = false
+  expect((await move('drive')).status).toBe(200)
+  expect(row()).toEqual({ drive_account: 'drive', drive_file: 'target-file', r2_key: 'backup-key', drive_lease: 0 })
+  google.mockClear()
+  google.mockRejectedValue(Error('offline'))
+  expect((await move('r2')).status).toBe(200)
+  expect(google).not.toHaveBeenCalled()
+  expect(row()).toEqual({ drive_account: null, drive_file: null, r2_key: 'backup-key', drive_lease: 0 })
+})
+
+it('enables Drive for new tenants while preserving the pilot and blocking earlier tenants', async () => {
+  const rollout = Date.parse('2026-12-13T09:00:00Z')
+  db.prepare('UPDATE tenants SET created_at=? WHERE id=?').run(rollout - 1, 't')
+  db.prepare('UPDATE tenants SET created_at=? WHERE id=?').run(rollout - 1, 'other')
+  env.DRIVE_HYBRID_ENABLED = '1'
+  env.DRIVE_PILOT_TENANT = 't'
+  env.DRIVE_NEW_TENANTS_SINCE = new Date(rollout).toISOString()
+  expect(await driveEnabledForTenant(env, 't')).toBe(true)
+  expect(await driveEnabledForTenant(env, 'other')).toBe(false)
+  const storage = storageRoutes('production')
+  const connect = () => storage.request(origin + '/connect', {
+    method: 'POST',
+    headers: { Cookie: 'adcast_session=cross', Origin: origin, 'Content-Type': 'application/json' },
+    body: '{}',
+  }, env)
+  expect((await connect()).status).toBe(404)
+  db.prepare('UPDATE tenants SET created_at=? WHERE id=?').run(rollout, 'other')
+  expect(await driveEnabledForTenant(env, 'other')).toBe(true)
+  expect((await connect()).status).toBe(200)
+  env.DRIVE_HYBRID_ENABLED = '0'
+  expect(await driveEnabledForTenant(env, 'other')).toBe(false)
+})
+
+it('falls back to the same video range from R2 when Drive is unavailable', async () => {
+  db.exec(`INSERT INTO drive_tenants VALUES ('drive','t');
+    INSERT INTO media (id,tenant_id,title,kind,status,mime,size,created_at,drive_account,drive_file,r2_key)
+    VALUES ('fallback','t','Fallback','file','ready','video/mp4',8,0,'drive','source','verified-backup')`)
+  const bytes = new Uint8Array([2, 3, 4])
+  let backupSize = 8
+  let suffix = false
+  const r2 = vi.fn(async () => ({
+    size: backupSize,
+    body: bytes,
+    httpEtag: '"backup"',
+    range: suffix ? { suffix: 3 } : { offset: 2, length: 3 },
+    writeHttpMetadata: (headers: Headers) => headers.set('Content-Type', 'video/mp4'),
+  }))
+  Object.assign(env.MEDIA, { get: r2 })
+  google.mockResolvedValueOnce(Response.json({ access_token: 'access' }))
+    .mockResolvedValueOnce(new Response(bytes, {
+      status: 206, headers: { 'Content-Length': '3', 'Content-Range': 'bytes 2-4/8' },
+    }))
+    .mockRejectedValue(Error('Drive offline'))
+  const play = (token = 'one', range = 'bytes=2-4') => mediaFiles.request(
+    origin + '/fallback', { headers: { Cookie: 'adcast_session=' + token, Range: range } }, env,
+  )
+  expect((await play('cross')).status).toBe(404)
+  expect((await play('one', 'bytes=10-20')).status).toBe(416)
+  expect((await play()).status).toBe(206)
+  expect(r2).not.toHaveBeenCalled()
+  const fallback = await play()
+  expect(fallback.status).toBe(206)
+  expect(fallback.headers.get('Content-Range')).toBe('bytes 2-4/8')
+  expect(fallback.headers.get('Cache-Control')).toBe('private, no-store')
+  expect(new Uint8Array(await fallback.arrayBuffer())).toEqual(bytes)
+  expect(r2).toHaveBeenCalledExactlyOnceWith('verified-backup', expect.anything())
+  suffix = true
+  const ending = await play('one', 'bytes=-3')
+  expect(ending.status).toBe(206)
+  expect(ending.headers.get('Content-Range')).toBe('bytes 5-7/8')
+  backupSize = 9
+  expect((await play()).status).toBe(409)
+  expect(db.prepare("SELECT drive_account,r2_key FROM media WHERE id='fallback'").get())
+    .toEqual({ drive_account: 'drive', r2_key: 'verified-backup' })
+})
+
+it('hides the tenant name on TV only, preserves it for older settings clients, and restores it', async () => {
+  db.exec("INSERT INTO branches(id,tenant_id,name,created_at) VALUES ('name-branch','t','Bali',0)")
+  db.prepare("INSERT INTO devices(id,tenant_id,branch_id,name,token_hash,created_at) VALUES ('name-tv','t','name-branch','TV',?,0)")
+    .run(await sha256('name-tv-token'))
+  const refreshPlayers = vi.fn(async () => {})
+  env.HUB = { idFromName: (name: string) => name, get: () => ({ refreshPlayers }) } as unknown as Bindings['HUB']
+  const tasks: Promise<unknown>[] = []
+  const patch = async (showNameOnTv?: boolean) => {
+    const res = await tenantAdmin.request(origin + '/tenant', {
+      method: 'PATCH',
+      headers: { Cookie: 'adcast_session=one', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Test', brandColor: '#0f766e', alertThreshold: 3, showNameOnTv }),
+    }, env, { waitUntil(p: Promise<unknown>) { tasks.push(p) } } as ExecutionContext)
+    await Promise.all(tasks.splice(0))
+    return res
+  }
+  const tv = async () => (await playerApi.request(origin + '/me', {
+    headers: { Authorization: 'Bearer name-tv-token' },
+  }, env)).json()
+  expect(await tv()).toMatchObject({ tenant: { name: 'Test', showNameOnTv: true } })
+  expect((await patch(false)).status).toBe(200)
+  expect(await tv()).toMatchObject({ tenant: { name: 'Test', showNameOnTv: false, brandColor: '#0f766e', logoUrl: null } })
+  const dashboard = await productionAuth.request(origin + '/me', { headers: { Cookie: 'adcast_session=one' } }, env)
+  expect(await dashboard.json()).toMatchObject({ tenant: { name: 'Test', showNameOnTv: false } })
+  expect((await patch()).status).toBe(200)
+  expect(await tv()).toMatchObject({ tenant: { showNameOnTv: false } })
+  expect((await patch(true)).status).toBe(200)
+  expect(await tv()).toMatchObject({ tenant: { showNameOnTv: true } })
+  expect(refreshPlayers).toHaveBeenCalledTimes(2)
+  expect(db.prepare("SELECT show_name_on_tv FROM tenants WHERE id='other'").get()?.show_name_on_tv).toBe(1)
 })

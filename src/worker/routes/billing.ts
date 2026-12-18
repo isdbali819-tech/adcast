@@ -1,4 +1,4 @@
-import { createCheckout, checkPayment } from '../lib/midtrans'
+import { createCheckout, checkPayment, midtransMode, midtransKey, type MidtransMode } from '../lib/midtrans'
 import { Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { z } from 'zod'
@@ -23,7 +23,7 @@ import { requireAuth, requirePerm } from '../session'
 const app = new Hono<AppEnv>()
 app.use(requireAuth)
 
-const ORDER_COLUMNS = `o.id, o.plan, o.months, o.price, o.unique_code AS uniqueCode, o.amount, o.status, o.note, o.provider,
+const ORDER_COLUMNS = `o.id, o.plan, o.months, o.price, o.unique_code AS uniqueCode, o.amount, o.status, o.note, o.provider, o.payment_environment AS paymentEnvironment,
   o.created_at AS createdAt, o.expires_at AS expiresAt, o.claimed_at AS claimedAt, o.decided_at AS decidedAt`
 
 export const isPlatformAdmin = (env: Bindings, email: string) =>
@@ -71,7 +71,7 @@ app.post('/orders', requirePerm('settings'), async (c) => {
   const body = await readBody(c, z.object({ plan: z.enum(PAID_PLANS as [PaidPlan, ...PaidPlan[]]), months: z.number().int() }))
   const period = periodOf(body.months)
   if (!period) throw fail(400, 'Durasi tidak tersedia')
-  const midtrans = Boolean(c.env.MIDTRANS_SANDBOX_SERVER_KEY)
+  const midtrans = midtransMode(c.env, true)
   if (!midtrans && !qrisMerchant(c.env.QRIS_PAYLOAD ?? '')) throw fail(400, 'Pembayaran belum disiapkan di server ini')
 
   const a = c.get('auth')
@@ -91,10 +91,10 @@ app.post('/orders', requirePerm('settings'), async (c) => {
   const price = priceOf(body.plan, period)
   if (midtrans) {
     const id = newId()
-    const res = await db.prepare(`INSERT OR IGNORE INTO orders (id, tenant_id, plan, months, days, price, unique_code, amount, created_by, created_by_name, created_at, expires_at, provider)
-      SELECT ?,?,?,?,?,?,0,?,?,?,?,?,'midtrans' WHERE NOT EXISTS
+    const res = await db.prepare(`INSERT OR IGNORE INTO orders (id, tenant_id, plan, months, days, price, unique_code, amount, created_by, created_by_name, created_at, expires_at, provider, payment_environment)
+      SELECT ?,?,?,?,?,?,0,?,?,?,?,?,'midtrans',? WHERE NOT EXISTS
       (SELECT 1 FROM orders WHERE tenant_id=? AND status='pending')`)
-      .bind(id, a.tenantId, body.plan, period.months, period.days, price, price, a.userId, a.userName, now, now + ORDER_TTL, a.tenantId).run()
+      .bind(id, a.tenantId, body.plan, period.months, period.days, price, price, a.userId, a.userName, now, now + ORDER_TTL, midtrans, a.tenantId).run()
     if (!res.meta.changes) throw fail(409, 'Masih ada pesanan yang belum selesai')
     audit(c, 'billing.order_created', { plan: body.plan, months: period.months, amount: price, provider: 'midtrans' })
     return c.json({ id })
@@ -256,18 +256,18 @@ app.post('/admin/orders/:id/reject', requirePlatformAdmin, (c) => {
 })
 
  
-const checkoutOrder = (c: Ctx, id: string) => c.env.DB.prepare("SELECT amount,status,expires_at,checkout_url FROM orders WHERE id=? AND tenant_id=? AND provider='midtrans'").bind(id,c.get('auth').tenantId).first<{amount:number;status:string;expires_at:number;checkout_url:string|null}>()
+const checkoutOrder = (c: Ctx, id: string) => c.env.DB.prepare("SELECT amount,status,expires_at,checkout_url,payment_environment FROM orders WHERE id=? AND tenant_id=? AND provider='midtrans'").bind(id,c.get('auth').tenantId).first<{amount:number;status:string;expires_at:number;checkout_url:string|null;payment_environment:MidtransMode}>()
 app.post('/orders/:id/checkout', requirePerm('settings'), async c => {
-  const key = c.env.MIDTRANS_SANDBOX_SERVER_KEY
-  if (!key) throw fail(404,'Midtrans Sandbox belum dikonfigurasi')
   const id = c.req.param('id'), order = await checkoutOrder(c,id), now = Date.now()
   if (!order || order.status !== 'pending' || order.expires_at <= now) throw fail(409,'Pesanan sudah tidak aktif')
+  const key = midtransKey(c.env, order.payment_environment)
   if (order.checkout_url) return c.json({url:order.checkout_url})
+  if (midtransMode(c.env, true) !== order.payment_environment) throw fail(503, 'Pembuatan checkout sedang dinonaktifkan')
   const db = c.env.DB
   const reserved = await db.prepare("UPDATE orders SET checkout_started_at=? WHERE id=? AND status='pending' AND checkout_url IS NULL AND (checkout_started_at IS NULL OR checkout_started_at < ?)").bind(now,id,now-20000).run()
   if (!reserved.meta.changes) throw fail(409,'Checkout sedang disiapkan')
   try {
-    const url = await createCheckout(key,id,order.amount)
+    const url = await createCheckout(key,id,order.amount,order.payment_environment)
     await db.prepare('UPDATE orders SET checkout_url=? WHERE id=? AND checkout_started_at=?').bind(url,id,now).run()
     return c.json({url})
   } catch (error) {
@@ -276,12 +276,11 @@ app.post('/orders/:id/checkout', requirePerm('settings'), async c => {
   }
 })
 async function syncMidtrans(c: Ctx,id:string) {
-  const key = c.env.MIDTRANS_SANDBOX_SERVER_KEY
-  if (!key) throw fail(404,'Midtrans Sandbox belum dikonfigurasi')
   const db = c.env.DB
-  const order = await db.prepare("SELECT amount,status FROM orders WHERE id=? AND provider='midtrans'").bind(id).first<{amount:number;status:string}>()
+  const order = await db.prepare("SELECT amount,status,payment_environment FROM orders WHERE id=? AND provider='midtrans'").bind(id).first<{amount:number;status:string;payment_environment:MidtransMode}>()
   if (!order || order.status === 'paid') return c.json({ok:true,status:order?.status})
-  const status = await checkPayment(key,id,order.amount)
+  const key = midtransKey(c.env, order.payment_environment)
+  const status = await checkPayment(key,id,order.amount,order.payment_environment)
   if (status !== 'settlement') {
     if (['expire','deny','cancel'].includes(status)) {
       await db.prepare("UPDATE orders SET status='expired',decided_at=? WHERE id=? AND status='pending'").bind(Date.now(),id).run()
@@ -289,7 +288,7 @@ async function syncMidtrans(c: Ctx,id:string) {
     }
     return c.json({ok:true,status:'pending'})
   }
-  try { await confirmPlatformOrder(c,id,{id:null,name:'Midtrans Sandbox'},'midtrans') }
+  try { await confirmPlatformOrder(c,id,{id:null,name:order.payment_environment === 'production' ? 'Midtrans' : 'Midtrans Sandbox'},'midtrans') }
   catch(error) {
     const latest = await db.prepare('SELECT status FROM orders WHERE id=?').bind(id).first<{status:string}>()
     if (latest?.status !== 'paid') throw error

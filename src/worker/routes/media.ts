@@ -1,13 +1,15 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { directVideoLink, isYoutubeLink } from '../../shared/links'
-import { IMAGE_SECONDS, UPLOAD_PART_SIZE } from '../../shared/types'
+import { IMAGE_SECONDS, MAX_DRIVE_MOVE_BYTES, UPLOAD_PART_SIZE } from '../../shared/types'
 import { audit, fail, readBody, type AppEnv, type Bindings, type Ctx } from '../env'
+import { driveEnabledForTenant } from '../lib/drive'
 import { newId } from '../lib/crypto'
 import { assertRoom } from '../lib/plan'
-import { finishDriveUpload, putDrivePart, startDriveUpload, trashDriveMedia, withDriveLease, type DriveMedia } from '../lib/drive-media'
+import { copyR2VideoToDrive, driveAuthorization, driveFetch, finishDriveUpload, putDrivePart, startDriveUpload, trashDriveMedia, withDriveLease, type DriveMedia } from '../lib/drive-media'
 import { storageUsage, tenantStorageLimit } from '../lib/storage-quota'
 import { requireAuth, requirePerm } from '../session'
+import { isPlatformAdmin, requirePlatformAdmin } from './billing'
 
 const app = new Hono<AppEnv>()
 app.use(requireAuth)
@@ -18,16 +20,25 @@ export const thumbKey = (tenantId: string, mediaId: string) => `t/${tenantId}/th
 
 const COLUMNS = `id, kind, title, status, source, youtube_id AS youtubeId, url, mime, size, duration, width, height,
   has_thumb AS hasThumb, CASE
-    WHEN EXISTS (SELECT 1 FROM tenant_managed_drive WHERE tenant=media.tenant_id)
-      OR EXISTS (SELECT 1 FROM storage_accounts WHERE id=media.drive_account AND platform_managed=1) THEN NULL
-    WHEN drive_account IS NOT NULL THEN 'drive' WHEN r2_key IS NOT NULL THEN 'r2' ELSE NULL END AS storage, error, start_date AS startDate, end_date AS endDate, created_at AS createdAt`
+    WHEN ? = 0 AND (
+      EXISTS (SELECT 1 FROM tenant_managed_drive WHERE tenant=media.tenant_id)
+      OR EXISTS (SELECT 1 FROM storage_accounts WHERE id=media.drive_account AND platform_managed=1)
+    ) THEN NULL
+    WHEN drive_account IS NOT NULL THEN 'drive' WHEN r2_key IS NOT NULL THEN 'r2' ELSE NULL END AS storage, CASE WHEN ? = 1 AND drive_account IS NOT NULL AND r2_key IS NOT NULL THEN 1 ELSE 0 END AS hasR2Backup, error, start_date AS startDate, end_date AS endDate, created_at AS createdAt`
 
 app.get('/', async (c) => {
-  const { tenantId } = c.get('auth')
-  const [list, usage] = await Promise.all([
-    c.env.DB.prepare(`SELECT ${COLUMNS} FROM media WHERE tenant_id = ? ORDER BY created_at DESC`).bind(tenantId).all(),
+  const { tenantId, userId } = c.get('auth')
+  const [user, usage] = await Promise.all([
+    c.env.ADMIN_EMAILS
+      ? c.env.DB.prepare('SELECT email FROM users WHERE id=?').bind(userId).first<{ email: string }>()
+      : null,
     storageUsed(c.env, tenantId),
   ])
+  const platformAdmin = user ? isPlatformAdmin(c.env, user.email) : false
+  const list = await c.env.DB.prepare(`SELECT ${COLUMNS} FROM media WHERE tenant_id = ? ORDER BY created_at DESC`)
+    .bind(Number(platformAdmin), Number(platformAdmin), tenantId)
+    .all()
+  c.header('Cache-Control', 'private, no-store')
   return c.json({ items: list.results, used: usage })
 })
 
@@ -67,7 +78,7 @@ app.post('/uploads', requirePerm('media'), async (c) => {
   await assertQuota(c, body.size)
   const a = c.get('auth')
   const id = newId()
-  const enabled = c.env.DRIVE_HYBRID_ENABLED === '1' && c.env.DRIVE_CLIENT_ID && c.env.DRIVE_CLIENT_SECRET && c.env.DRIVE_KEY
+  const enabled = await driveEnabledForTenant(c.env, a.tenantId) && c.env.DRIVE_CLIENT_ID && c.env.DRIVE_CLIENT_SECRET && c.env.DRIVE_KEY
   const managed = await c.env.DB.prepare('SELECT account FROM tenant_managed_drive WHERE tenant=?')
     .bind(a.tenantId).first<{account: string}>()
   const preference = managed ? 'auto' : body.storage
@@ -391,6 +402,126 @@ app.patch('/:id', requirePerm('media'), async (c) => {
   return c.json({ ok: true })
 })
 
+app.post('/:id/move-to-r2', requirePlatformAdmin, async (c) => {
+  if (c.req.header('Origin') !== new URL(c.req.url).origin) throw fail(403, 'Origin tidak valid')
+  const { tenantId } = c.get('auth')
+  const id = c.req.param('id')
+  const { DB, MEDIA } = c.env
+  const row = await DB.prepare(
+    "SELECT id,tenant_id,title,mime,size,status,r2_key,drive_account,drive_file,drive_session FROM media WHERE id=? AND tenant_id=? AND kind='file'",
+  ).bind(id, tenantId).first<UploadRow>()
+  if (!row) throw fail(404, 'Video tidak ditemukan')
+  if (!driveBacked(row) || !row.drive_file || row.status !== 'ready' || !ALLOWED_MIME.includes(row.mime))
+    throw fail(409, 'Hanya video siap tayang dari Google Drive yang bisa dipindahkan')
+  if (row.size <= 0 || row.size > MAX_DRIVE_MOVE_BYTES)
+    throw fail(413, 'Pemindahan mendukung video hingga 64 MiB')
+
+  await withDriveLease(c.env, row, async (lease) => {
+    const backup = row.r2_key && (await MEDIA.head(row.r2_key))?.size === row.size ? row.r2_key : null
+    const target = backup ?? key(tenantId, id) + '/' + newId()
+    try {
+      if (!backup) await copyDriveVideoToR2(c, row, target)
+      const changed = await DB.prepare(
+        `UPDATE media SET r2_key=?,drive_account=NULL,drive_file=NULL,drive_written_at=NULL
+         WHERE id=? AND tenant_id=? AND status='ready' AND drive_account=? AND drive_file=?
+           AND drive_lease=? AND drive_lease>?`,
+      ).bind(target, id, tenantId, row.drive_account, row.drive_file, lease, Date.now()).run()
+      if (!changed.meta.changes) throw fail(409, 'Video berubah saat dipindahkan. Coba lagi.')
+    } catch (error) {
+      // D1 may have committed even if the response failed. Keep a target that might be in use.
+      const reference = await DB.prepare('SELECT 1 AS used FROM media WHERE id=? AND tenant_id=? AND r2_key=?')
+        .bind(id, tenantId, target).first().catch(() => ({ used: 1 }))
+      if (!reference && !backup) await MEDIA.delete(target).catch(() => {})
+      throw error
+    }
+  })
+  audit(c, 'media.moved_to_r2', { title: row.title, id })
+  return c.json({ ok: true })
+})
+
+async function copyDriveVideoToR2(c: Ctx, row: DriveMedia, target: string) {
+  const { MEDIA } = c.env
+  const authorization = await driveAuthorization(c.env, row.drive_account, row.tenant_id)
+  const signal = AbortSignal.timeout(75_000)
+  const upload = await MEDIA.createMultipartUpload(target, { httpMetadata: { contentType: row.mime } })
+  const parts: R2UploadedPart[] = []
+  const hashes: Uint8Array[] = []
+  const hash = async (bytes: ArrayBuffer) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  try {
+    for (let offset = 0; offset < row.size; offset += UPLOAD_PART_SIZE) {
+      signal.throwIfAborted()
+      const length = Math.min(UPLOAD_PART_SIZE, row.size - offset)
+      const end = offset + length - 1
+      const source = await driveFetch(row, authorization, `bytes=${offset}-${end}`, signal)
+      if (source.headers.get('Content-Range') !== `bytes ${offset}-${end}/${row.size}` ||
+          Number(source.headers.get('Content-Length')) !== length) {
+        await source.body?.cancel()
+        throw fail(409, 'Ukuran bagian dari Google Drive tidak cocok')
+      }
+      const bytes = await source.arrayBuffer()
+      if (bytes.byteLength !== length) throw fail(409, 'Bagian video dari Google Drive terpotong')
+      hashes.push(await hash(bytes))
+      parts.push(await upload.uploadPart(parts.length + 1, bytes))
+    }
+    signal.throwIfAborted()
+    const completed = await upload.complete(parts)
+    if (completed.size !== row.size) throw fail(409, 'Ukuran salinan R2 tidak cocok')
+    for (let part = 0; part < hashes.length; part++) {
+      signal.throwIfAborted()
+      const offset = part * UPLOAD_PART_SIZE
+      const length = Math.min(UPLOAD_PART_SIZE, row.size - offset)
+      const copy = await MEDIA.get(target, { range: { offset, length } })
+      if (!copy) throw fail(409, 'Salinan R2 tidak ditemukan')
+      const bytes = await copy.arrayBuffer()
+      const digest = await hash(bytes)
+      if (bytes.byteLength !== length || !digest.every((byte, i) => byte === hashes[part][i]))
+        throw fail(409, 'Isi salinan R2 tidak cocok')
+    }
+  } catch (error) {
+    await upload.abort().catch(() => {})
+    throw error
+  }
+}
+
+app.post('/:id/move-to-drive', requirePlatformAdmin, async (c) => {
+  if (c.req.header('Origin') !== new URL(c.req.url).origin) throw fail(403, 'Origin tidak valid')
+  const { tenantId } = c.get('auth')
+  if (!(await driveEnabledForTenant(c.env, tenantId))) throw fail(409, 'Google Drive belum tersedia untuk tenant ini')
+  const id = c.req.param('id')
+  const { DB } = c.env
+  const row = await DB.prepare(
+    "SELECT id,tenant_id,title,mime,size,status,r2_key,drive_account,drive_file,drive_session FROM media WHERE id=? AND tenant_id=? AND kind='file'",
+  ).bind(id, tenantId).first<UploadRow>()
+  if (!row) throw fail(404, 'Video tidak ditemukan')
+  const source = row.r2_key
+  if (row.drive_account || !source || row.status !== 'ready' || !ALLOWED_MIME.includes(row.mime))
+    throw fail(409, 'Hanya video siap tayang dari R2 yang bisa dipindahkan')
+  if (row.size <= 0 || row.size > MAX_DRIVE_MOVE_BYTES)
+    throw fail(413, 'Pemindahan mendukung video hingga 64 MiB')
+  const drive = await DB.prepare(
+    `SELECT a.id FROM tenant_managed_drive d JOIN storage_accounts a ON a.id=d.account
+     WHERE d.tenant=? AND a.platform_managed=1 AND a.provider='gdrive' AND a.status='active'
+       AND a.quota_limit_bytes-a.quota_used_bytes >= ? + (
+         SELECT COALESCE(SUM(size),0) FROM media WHERE drive_account=a.id
+           AND (status='uploading' OR drive_written_at>=a.quota_checked_at)
+       )`,
+  ).bind(tenantId, row.size).first<{ id: string }>()
+  if (!drive) throw fail(409, 'Drive kelolaan tenant belum aktif atau kuotanya tidak cukup')
+
+  await withDriveLease(c.env, row, (lease) => copyR2VideoToDrive(c.env, { ...row, r2_key: source }, drive.id, async (destination) => {
+    const changed = await DB.prepare(
+      `UPDATE media SET drive_account=?,drive_file=?,drive_written_at=?
+       WHERE id=? AND tenant_id=? AND r2_key=? AND drive_account IS NULL AND status='ready'
+         AND drive_lease=? AND drive_lease>?
+         AND EXISTS (SELECT 1 FROM tenant_managed_drive d JOIN storage_accounts a ON a.id=d.account
+                     WHERE d.tenant=? AND d.account=? AND a.status='active')`,
+    ).bind(drive.id, destination.drive_file, Date.now(), id, tenantId, source, lease, Date.now(), tenantId, drive.id).run()
+    if (!changed.meta.changes) throw fail(409, 'Video atau pengaturan Drive berubah saat dipindahkan')
+  }))
+  audit(c, 'media.moved_to_drive', { title: row.title, id })
+  return c.json({ ok: true })
+})
+
 app.delete('/:id', requirePerm('media'), async (c) => {
   const { tenantId } = c.get('auth')
   const id = c.req.param('id')
@@ -405,22 +536,15 @@ app.delete('/:id', requirePerm('media'), async (c) => {
     .first<{ name: string }>()
   if (inSchedule) throw fail(409, `Video masih dipakai jadwal "${inSchedule.name}"`)
 
-  if (driveBacked(row)) {
-    await withDriveLease(c.env,row,async lease=>{
-      await c.env.MEDIA.delete(thumbKey(tenantId,id))
-      await trashDriveMedia(c.env,row)
-      await c.env.DB.prepare('DELETE FROM media WHERE id=? AND tenant_id=? AND drive_lease=?').bind(id,tenantId,lease).run()
-    })
-    audit(c,'media.deleted',{title:row.title})
-    return c.json({ok:true})
-  }
-  if (row.r2_key && row.upload_id) {
-    await c.env.MEDIA.resumeMultipartUpload(row.r2_key, row.upload_id)
-      .abort()
-      .catch(() => {})
-  }
-  await c.env.MEDIA.delete([...(row.r2_key ? [row.r2_key] : []), thumbKey(tenantId, id)])
-  await c.env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run()
+  await withDriveLease(c.env, row, async (lease) => {
+    if (driveBacked(row)) await trashDriveMedia(c.env, row)
+    if (row.r2_key && row.upload_id) {
+      await c.env.MEDIA.resumeMultipartUpload(row.r2_key, row.upload_id).abort().catch(() => {})
+    }
+    await c.env.MEDIA.delete([...(row.r2_key ? [row.r2_key] : []), thumbKey(tenantId, id)])
+    await c.env.DB.prepare('DELETE FROM media WHERE id=? AND tenant_id=? AND drive_lease=?')
+      .bind(id, tenantId, lease).run()
+  })
   audit(c, 'media.deleted', { title: row.title })
   return c.json({ ok: true })
 })

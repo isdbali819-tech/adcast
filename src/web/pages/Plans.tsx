@@ -230,13 +230,13 @@ function Payment({ order, merchant, mayBuy }: { order: NonNullable<Billing['open
       const result = await run(() => api<{url: string}>('POST', `/api/billing/orders/${order.id}/checkout`))
       if (!result) return
       const url = new URL(result.url)
-      if (url.origin === 'https://app.sandbox.midtrans.com' && !url.username && !url.password) window.location.assign(url.href)
+      if (url.origin === (order.paymentEnvironment === 'production' ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com') && !url.username && !url.password) window.location.assign(url.href)
     }
     return <section aria-labelledby="bayar" className="rounded-lg border border-ink bg-surface p-5">
-      <h2 id="bayar" className="text-xl font-bold">Pembayaran Midtrans Sandbox</h2>
+      <h2 id="bayar" className="text-xl font-bold">Pembayaran Midtrans{order.paymentEnvironment === 'sandbox' ? ' Sandbox' : ''}</h2>
       <p className="mt-1 text-muted">{title}</p>
       <p className="mt-3 text-3xl font-bold tabular-nums">{formatRupiah(order.amount)}</p>
-      <p className="mt-2 text-sm text-muted">Pilih QRIS (ShopeePay), BCA, BNI, atau Mandiri di Midtrans. Paket aktif otomatis setelah pembayaran terverifikasi.</p>
+      <p className="mt-2 text-sm text-muted">Pilih {order.paymentEnvironment === 'production' ? 'QRIS, BNI, atau Mandiri' : 'QRIS (ShopeePay), BCA, BNI, atau Mandiri'} di Midtrans. Paket aktif otomatis setelah pembayaran terverifikasi.</p>
       {mayBuy && <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="primary" busy={busy} onClick={checkout}>Bayar melalui Midtrans</Button>
         <Button busy={busy} onClick={() => run(() => api<{status: string}>('POST', `/api/billing/orders/${order.id}/check-payment`), r => r.status === 'paid' ? 'Pembayaran berhasil, paket aktif' : 'Status pembayaran diperbarui')}>Cek status pembayaran</Button>

@@ -1,4 +1,5 @@
-import { canManageDrive } from '../lib/drive'
+import { midtransMode } from '../lib/midtrans'
+import { canManageDrive, driveEnabledForTenant } from '../lib/drive'
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
@@ -245,7 +246,7 @@ async function me(c: Ctx) {
       .bind(a.userId)
       .first<{ id: string; name: string; email: string; totp_enabled: number; has_password: number }>(),
     db
-      .prepare('SELECT t.id, t.name, t.plan, t.plan_expires_at, t.brand_color, t.logo_version, t.alert_threshold, l.limit_bytes FROM tenants t LEFT JOIN tenant_storage_limits l ON l.tenant_id=t.id WHERE t.id = ?')
+      .prepare('SELECT t.id, t.name, t.plan, t.plan_expires_at, t.brand_color, t.logo_version, t.alert_threshold, t.show_name_on_tv, l.limit_bytes FROM tenants t LEFT JOIN tenant_storage_limits l ON l.tenant_id=t.id WHERE t.id = ?')
       .bind(a.tenantId)
       .first<{
         id: string
@@ -256,6 +257,7 @@ async function me(c: Ctx) {
         brand_color: string
         logo_version: number
         alert_threshold: number
+        show_name_on_tv: number
       }>(),
     db.prepare('SELECT name FROM roles WHERE id = ?').bind(a.roleId).first<{ name: string }>(),
     db
@@ -271,9 +273,14 @@ async function me(c: Ctx) {
   const driveEnabled = c.env.DRIVE_HYBRID_ENABLED === '1' && Boolean(
     c.env.DRIVE_CLIENT_ID && c.env.DRIVE_CLIENT_SECRET && c.env.DRIVE_KEY && origin.startsWith('https://') && c.env.DRIVE_ORIGIN === origin,
   )
-  const driveUpload = driveEnabled && Boolean(await db.prepare(`SELECT 1 FROM drive_tenants d
+  const tenantDriveEnabled = driveEnabled && await driveEnabledForTenant(c.env, a.tenantId)
+  const driveUpload = tenantDriveEnabled && Boolean(await db.prepare(`SELECT 1 FROM drive_tenants d
     JOIN storage_accounts a ON a.id=d.account WHERE d.tenant=? AND a.status='active'
     AND NOT EXISTS (SELECT 1 FROM tenant_managed_drive WHERE tenant=d.tenant) LIMIT 1`).bind(a.tenantId).first())
+  const platformAdmin = isPlatformAdmin(c.env, user.email)
+  const managedDriveAssigned = tenantDriveEnabled && platformAdmin && Boolean(await db.prepare(
+    "SELECT 1 FROM tenant_managed_drive d JOIN storage_accounts a ON a.id=d.account WHERE d.tenant=? AND a.status='active'",
+  ).bind(a.tenantId).first())
   return {
     user: {
       id: user.id,
@@ -297,15 +304,17 @@ async function me(c: Ctx) {
       brandColor: tenant.brand_color,
       logoUrl: tenant.logo_version ? `/media/logo/${tenant.id}?v=${tenant.logo_version}` : null,
       alertThreshold: tenant.alert_threshold,
+      showNameOnTv: tenant.show_name_on_tv === 1,
     },
     role: role?.name ?? '',
     permissions: [...a.perms],
     tenants: tenants.results,
-    platformAdmin: isPlatformAdmin(c.env, user.email),
-    storageAdmin: driveEnabled && (a.isOwner || (isPlatformAdmin(c.env, user.email) && canManageDrive(c.env, a, origin))),
+    platformAdmin,
+    managedDriveAssigned,
+    storageAdmin: tenantDriveEnabled && (a.isOwner || (isPlatformAdmin(c.env, user.email) && canManageDrive(c.env, a, origin))),
     driveUpload,
     managedStorageAdmin: driveEnabled && isPlatformAdmin(c.env, user.email),
-    billing: Boolean(c.env.MIDTRANS_SANDBOX_SERVER_KEY || qrisMerchant(c.env.QRIS_PAYLOAD ?? '')),
+    billing: Boolean(midtransMode(c.env, true) || qrisMerchant(c.env.QRIS_PAYLOAD ?? '')),
     push: { publicKey: c.env.VAPID_PUBLIC_KEY ?? null },
     integrations: {
       googleClientId: c.env.GOOGLE_CLIENT_ID ?? null,

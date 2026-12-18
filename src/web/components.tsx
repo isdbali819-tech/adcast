@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { isImageMime, TICKER_SPEEDS, type Target } from '../shared/types'
 import { api, useBranches, useDevices, useGroups, useMedia, usePlaylists, type Device, type Media } from './lib/api'
-import { formatAgo, screenState, STATE_COLOR, STATE_LABEL } from './lib/format'
+import { broadcastScreenState, formatAgo, screenState, STATE_COLOR, STATE_LABEL } from './lib/format'
 import { Button, Check, cx, Field, Input, Modal, Select, useAction } from './ui'
 
 export function thumbUrl(m: Media): string | null {
@@ -40,7 +40,7 @@ export function ScreenTile({ device, media, onClick }: { device: Device; media?:
     <button
       type="button"
       onClick={onClick}
-      className="group grid gap-2 rounded-md text-left"
+      className="app-card group grid min-w-0 grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-3 text-left hover:bg-sunken"
       aria-label={`${device.name}, ${STATE_LABEL[state]}`}
     >
       <div
@@ -60,7 +60,11 @@ export function ScreenTile({ device, media, onClick }: { device: Device; media?:
             />
           </>
         )}
-        <p className={cx('relative line-clamp-2 text-sm font-semibold leading-snug', now?.src && 'text-white')}>
+      </div>
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{device.name}</p>
+        <p className={cx('mt-0.5 text-sm font-semibold', STATE_COLOR[state])}>{STATE_LABEL[state]}</p>
+        <p className="mt-1 line-clamp-2 text-xs text-muted">
           {state === 'playing' || state === 'paused'
             ? (title ?? 'Tayangan')
             : state === 'error'
@@ -73,15 +77,6 @@ export function ScreenTile({ device, media, onClick }: { device: Device; media?:
                     ? `Terakhir terlihat ${formatAgo(live.lastSeen)}`
                     : 'Menunggu TV dinyalakan'}
         </p>
-        {now?.progress != null && (
-          <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
-            <span className="block h-full bg-white" style={{ width: `${now.progress}%` }} />
-          </span>
-        )}
-      </div>
-      <div className="min-w-0">
-        <p className="truncate font-semibold">{device.name}</p>
-        <p className={cx('text-sm font-semibold', STATE_COLOR[state])}>{STATE_LABEL[state]}</p>
       </div>
     </button>
   )
@@ -219,6 +214,57 @@ export const splitContent = (value: string) => {
   return { contentType: contentType as 'media' | 'playlist', contentId }
 }
 
+type BroadcastReceipt = { screens: number; commandId: string; sentAt: number; devices: { id: string; name: string }[] }
+type ReceiptScreen = BroadcastReceipt['devices'][number] & { commandId: string; sentAt: number }
+type BroadcastRequest = ReturnType<typeof splitContent> & {
+  target: Target
+  ticker?: { text: string; speed: number; bg: string }
+  layout: 'full' | 'split'
+  side?: { kind: 'image'; mediaId: string; title: string | null } |
+    { kind: 'text'; title: string | null; text: string; bg: string; color: string }
+}
+
+function ReceiptList({ screens, request, onRetry }: {
+  screens: ReceiptScreen[]
+  request: BroadcastRequest
+  onRetry: (receipt: BroadcastReceipt) => void
+}) {
+  const devices = useDevices()
+  const { run, busy } = useAction()
+  return <section aria-label="Status tayangan per TV" className="grid gap-3">
+    <p className="text-sm text-muted" role="status">
+      {devices.isError ? 'Status TV belum bisa dimuat. Coba segarkan.' : 'Status diperbarui dari laporan tiap TV.'}
+    </p>
+    {devices.isError && <Button onClick={() => devices.refetch()}>Segarkan status</Button>}
+    <ul className="grid gap-3">
+      {screens.map((screen) => {
+        const device = devices.data?.find(({ id }) => id === screen.id)
+        const label = !devices.data ? 'Menunggu status'
+          : !device ? 'Layar tidak tersedia'
+          : broadcastScreenState(device.live, screen.commandId, screen.sentAt)
+        const failed = label === 'Gagal memutar'
+        const confirmed = label === 'Sudah tayang'
+        const error = failed ? device?.live?.reported?.error : undefined
+        return <li key={screen.id} className="app-card flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold">{device?.name ?? screen.name}</p>
+            <p aria-live="polite" className={cx('text-sm', confirmed ? 'text-ok' : failed ? 'text-bad' : 'text-muted')}>
+              {label}
+            </p>
+            {error && <p className="break-words text-sm text-muted">{error}</p>}
+          </div>
+          {failed && <Button small disabled={busy} onClick={async () => {
+            const response = await run(() => api<BroadcastReceipt>('POST', '/api/broadcasts', {
+              ...request, target: { type: 'device', ids: [screen.id] },
+            }))
+            if (response) onRetry(response)
+          }}>Kirim ulang</Button>}
+        </li>
+      })}
+    </ul>
+  </section>
+}
+
 export function SendDialog({
   preset,
   presetTarget,
@@ -229,6 +275,7 @@ export function SendDialog({
   onClose: () => void
 }) {
   const [content, setContent] = useState(preset?.value ?? '')
+  const [dispatch, setDispatch] = useState<{ request: BroadcastRequest; screens: ReceiptScreen[] } | null>(null)
   const [target, setTarget] = useState<Target>(presetTarget ?? { type: 'all', ids: [] })
   const [tickerOn, setTickerOn] = useState(false)
   const [tickerText, setTickerText] = useState('')
@@ -262,19 +309,29 @@ export function SendDialog({
             color: sideColor,
           }
       : undefined
-    const res = await run(
-      () =>
-        api<{ screens: number }>('POST', '/api/broadcasts', {
-          ...splitContent(content),
-          target,
-          ticker,
-          layout: split ? 'split' : 'full',
-          side,
-        }),
+    const request: BroadcastRequest = {
+      ...splitContent(content), target, ticker, layout: split ? 'split' : 'full', side,
+    }
+    const response = await run(
+      () => api<BroadcastReceipt>('POST', '/api/broadcasts', request),
       (r) => `Tayangan dikirim ke ${r.screens} layar`,
     )
-    if (res) onClose()
+    if (response) setDispatch({
+      request,
+      screens: response.devices.map((device) => ({ ...device, commandId: response.commandId, sentAt: response.sentAt })),
+    })
   }
+
+  if (dispatch) return <Modal title="Status tayangan" onClose={onClose}>
+    <ReceiptList screens={dispatch.screens} request={dispatch.request} onRetry={(receipt) => {
+      const retried = new Set(receipt.devices.map(({ id }) => id))
+      setDispatch((current) => current && ({
+        ...current,
+        screens: current.screens.map((screen) => retried.has(screen.id) ? { ...screen, commandId: receipt.commandId, sentAt: receipt.sentAt } : screen),
+      }))
+    }} />
+    <div className="mt-4 flex justify-end"><Button onClick={onClose}>Tutup</Button></div>
+  </Modal>
 
   return (
     <Modal title={preset ? `Kirim "${preset.name}"` : 'Kirim tayangan'} onClose={onClose}>

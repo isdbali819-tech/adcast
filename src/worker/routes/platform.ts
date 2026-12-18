@@ -1,3 +1,4 @@
+import { driveEnabledForTenant } from '../lib/drive'
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
@@ -258,6 +259,7 @@ app.put('/tenants/:id/managed-drive', async (c) => {
   const db = c.env.DB
   if (!await db.prepare('SELECT 1 FROM tenants WHERE id=?').bind(tenant).first())
     throw fail(404, 'Tenant tidak ditemukan')
+  if (account !== null && !await driveEnabledForTenant(c.env, tenant)) throw fail(409, 'Drive belum diaktifkan untuk tenant ini')
   const previous = '(SELECT account FROM tenant_managed_drive WHERE tenant=t.id)'
   const eligible = "SELECT id FROM storage_accounts WHERE id=? AND platform_managed=1 AND provider='gdrive' AND status='active'"
   const [, saved] = await db.batch([

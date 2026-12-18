@@ -2,7 +2,7 @@ import qrcode from 'qrcode-generator'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, can, useAuthConfig, useMe, type Me } from '../lib/api'
-import { Button, Failed, Input, Loading, PageHeader, useAction, useToast } from '../ui'
+import { Button, Check, Failed, Input, Loading, PageHeader, useAction, useToast } from '../ui'
 
 export default function Settings() {
   const me = useMe()
@@ -55,6 +55,7 @@ function Business({ me }: { me: Me }) {
           name: form.get('name'),
           brandColor: color,
           alertThreshold: Number(form.get('alertThreshold')),
+          showNameOnTv: form.has('showNameOnTv'),
         }),
       'Pengaturan usaha disimpan',
     )
@@ -68,7 +69,10 @@ function Business({ me }: { me: Me }) {
   return (
     <Section title="Identitas usaha" lead="Nama, logo, dan warna ini tampil di dashboard dan di layar TV saat tidak ada tayangan.">
       <form onSubmit={save} className="grid gap-4">
-        <Input label="Nama usaha" name="name" defaultValue={me.tenant.name} required minLength={2} maxLength={80} />
+        <div className="grid gap-1">
+          <Input label="Nama usaha" name="name" defaultValue={me.tenant.name} required minLength={2} maxLength={80} />
+          <Check name="showNameOnTv" defaultChecked={me.tenant.showNameOnTv !== false} label="Tampilkan nama usaha di TV" />
+        </div>
         <div className="grid gap-1.5">
           <label htmlFor="warna-usaha" className="text-sm font-semibold">
             Warna usaha

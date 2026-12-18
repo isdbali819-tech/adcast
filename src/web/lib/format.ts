@@ -43,6 +43,21 @@ export function formatBytes(bytes: number): string {
   return `${bytes > 0 ? Math.max(1, Math.round(bytes / 1024)) : 0} KB`
 }
 
+export function broadcastScreenState(live: DeviceLive | undefined, commandId: string, sentAt: number) {
+  if (!live?.online) return 'Offline'
+  const report = live.reported
+  if (live.desired?.id !== commandId) {
+    return live.desired && report?.cmdId === live.desired.id && report.at >= sentAt
+      ? 'Memutar perintah lain' : 'Menunggu konfirmasi'
+  }
+  if (report?.cmdId !== commandId) return 'Menunggu konfirmasi'
+  if (report.status === 'playing' && report.presented === true) return 'Sudah tayang'
+  if (report.status === 'error') return 'Gagal memutar'
+  if (report.status === 'closed') return 'Di luar jam operasional'
+  if (report.status === 'paused') return 'Dijeda'
+  return 'Menunggu konfirmasi'
+}
+
 export type ScreenState = 'never' | 'offline' | 'error' | 'playing' | 'paused' | 'closed' | 'idle'
 
 export function screenState(live: DeviceLive | undefined): ScreenState {

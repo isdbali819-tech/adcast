@@ -22,11 +22,16 @@ export type Bindings = {
   DRIVE_ORIGIN?: string
   DRIVE_OPERATOR?: string
   DRIVE_HYBRID_ENABLED?: string
+  DRIVE_PILOT_TENANT?: string
+  DRIVE_NEW_TENANTS_SINCE?: string
   GOOGLE_API_KEY?: string
   DROPBOX_APP_KEY?: string
   ONEDRIVE_CLIENT_ID?: string
   QRIS_PAYLOAD?: string
   MIDTRANS_SANDBOX_SERVER_KEY?: string
+  MIDTRANS_PRODUCTION_SERVER_KEY?: string
+  MIDTRANS_MODE?: string
+  MIDTRANS_LIVE_ENABLED?: string
   ADMIN_EMAILS?: string
   QA_ADDITIONAL_ADMIN_EMAIL?: string
 }

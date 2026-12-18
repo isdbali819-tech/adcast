@@ -5,6 +5,15 @@ export const canManageDrive = (env: Bindings, auth: Auth, origin: string) =>
   env.DRIVE_OPERATOR === auth.userId + ':' + auth.tenantId &&
   origin.startsWith('https://') && origin === env.DRIVE_ORIGIN
 
+export async function driveEnabledForTenant(env: Bindings, tenant: string) {
+  if (env.DRIVE_HYBRID_ENABLED !== '1') return false
+  if (env.DRIVE_PILOT_TENANT === tenant) return true
+  if (env.DRIVE_NEW_TENANTS_SINCE === undefined) return !env.DRIVE_PILOT_TENANT
+  const since = Date.parse(env.DRIVE_NEW_TENANTS_SINCE)
+  if (!Number.isFinite(since)) return false
+  return Boolean(await env.DB.prepare('SELECT 1 FROM tenants WHERE id=? AND created_at>=?').bind(tenant, since).first())
+}
+
 const encoder = new TextEncoder()
 export async function driveKey(secret: string) {
   const raw = fromB64url(secret)

@@ -145,12 +145,13 @@ app.post('/broadcasts', requirePerm('broadcast'), async (c) => {
   }
   if (!devices.length) throw fail(400, 'Tidak ada layar pada tujuan yang dipilih yang tercakup paket Anda')
 
+  const sentAt = Date.now()
   const cmd: Cmd = {
     id: newId(),
     name: resolved.name,
     items: resolved.items,
     // A few seconds of lead time lets every TV buffer and start on the same tick.
-    startAt: Date.now() + 4000,
+    startAt: sentAt + 4000,
     paused: false,
     ticker: body.ticker && { ...body.ticker, bg: body.ticker.bg.toLowerCase() },
     layout: split ? 'split' : undefined,
@@ -161,7 +162,7 @@ app.post('/broadcasts', requirePerm('broadcast'), async (c) => {
   }
   await hub(c.env, tenantId).dispatch(tenantId, devices.map((d) => d.id), cmd)
   audit(c, 'broadcast.sent', { name: resolved.name, target: body.target.type, screens: devices.length })
-  return c.json({ screens: devices.length })
+  return c.json({ screens: devices.length, commandId: cmd.id, sentAt, devices: devices.map(({ id, name }) => ({ id, name })) })
 })
 
 app.post('/broadcasts/control', requirePerm('broadcast'), async (c) => {

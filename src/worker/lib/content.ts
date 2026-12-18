@@ -81,7 +81,7 @@ export async function resolveContent(
   return playable(db, tenantId, p.name, results, today)
 }
 
-export type TargetDevice = { id: string; branch_id: string; offset: number }
+export type TargetDevice = { id: string; name: string; branch_id: string; offset: number }
 
 /** `forPlayback` leaves out screens beyond the plan's limit; controls like stop still reach every screen. */
 export async function resolveTarget(
@@ -93,10 +93,10 @@ export async function resolveTarget(
   const covered = forPlayback ? await coveredDevices(db, tenantId) : null
   const { results } = await db
     .prepare(
-      'SELECT d.id, d.branch_id, d.group_id, b.timezone FROM devices d JOIN branches b ON b.id = d.branch_id WHERE d.tenant_id = ?',
+      'SELECT d.id, d.name, d.branch_id, d.group_id, b.timezone FROM devices d JOIN branches b ON b.id = d.branch_id WHERE d.tenant_id = ?',
     )
     .bind(tenantId)
-    .all<{ id: string; branch_id: string; group_id: string | null; timezone: string }>()
+    .all<{ id: string; name: string; branch_id: string; group_id: string | null; timezone: string }>()
   const ids = new Set(target.ids)
   return results
     .filter((d) => !covered || covered.has(d.id))
@@ -109,6 +109,7 @@ export async function resolveTarget(
     )
     .map((d) => ({
       id: d.id,
+      name: d.name,
       branch_id: d.branch_id,
       offset: TIMEZONES[d.timezone as Timezone]?.offset ?? 7,
     }))

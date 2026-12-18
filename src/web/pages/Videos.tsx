@@ -1,9 +1,9 @@
-import { Link2, Pencil, Send, Sparkles, Trash2, Upload } from 'lucide-react'
+import { Ellipsis, Play, Link2, Send, Sparkles, Upload } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { directVideoLink, isYoutubeLink } from '../../shared/links'
 import { PLANS } from '../../shared/plans'
-import { isImageMime } from '../../shared/types'
+import { isImageMime, MAX_DRIVE_MOVE_BYTES } from '../../shared/types'
 import { calendarDay } from '../../shared/validity'
 import { SendDialog, thumbUrl } from '../components'
 import { SlideDialog } from '../SlideDialog'
@@ -11,7 +11,7 @@ import { api, can, useMe, useMedia, type Media } from '../lib/api'
 import { CloudImport } from '../lib/cloud'
 import { formatBytes, formatDate, formatDay, formatDuration } from '../lib/format'
 import { isImageFile, probeImageLink, probeLink, uploadImage, uploadVideo, type UploadStage, type UploadStorage } from '../lib/upload'
-import { Button, cx, Empty, Failed, FormError, Input, Loading, Modal, PageHeader, useAction, useToast } from '../ui'
+import { Button, cx, Empty, Failed, FilterPill, FormError, Input, Loading, Modal, PageHeader, SearchField, useAction, useToast } from '../ui'
 
 type Job = { id: number; name: string; stage: UploadStage | { stage: 'fetching'; progress: number }; error?: string }
 export type Incoming = { name: string; load: () => Promise<Blob> }
@@ -36,12 +36,15 @@ export default function Videos() {
   const { run } = useAction()
   const fileInput = useRef<HTMLInputElement>(null)
   const [storage, setStorage] = useState<UploadStorage>('auto')
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<'all' | 'ready' | 'processing'>('all')
   const [jobs, setJobs] = useState<Job[]>([])
   const [youtubeOpen, setYoutubeOpen] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [slideOpen, setSlideOpen] = useState(false)
   const [sending, setSending] = useState<Media | null>(null)
   const [renaming, setRenaming] = useState<Media | null>(null)
+  const [moving, setMoving] = useState<Media | null>(null)
   const [preview, setPreview] = useState<Media | null>(null)
 
   const mayManage = can(me.data, 'media')
@@ -81,9 +84,17 @@ export default function Videos() {
 
   const rules = me.data?.tenant.limits ?? PLANS.free
   const stores = rules.maxStorage > 0
-  const items = media.data.items.filter((m) => m.status !== 'uploading')
-  const count = media.data.items.filter((m) => m.status !== 'failed').length
+  const allItems = media.data.items.filter((m) => m.status !== 'uploading')
+  const query = search.trim().toLocaleLowerCase('id')
+  const matches = (value: string) => value.toLocaleLowerCase('id').includes(query)
   const today = calendarDay(Date.now())
+  const isLocked = (m: Media) => m.kind === 'file' && !stores && me.data?.tenant.storageOverride == null
+  const isReady = (m: Media) => m.status === 'ready' && !isLocked(m) &&
+    (!m.startDate || m.startDate <= today) && (!m.endDate || m.endDate >= today)
+  const items = allItems.filter((m) => filter !== 'processing' && matches(m.title) &&
+    (filter !== 'ready' || isReady(m)))
+  const visibleJobs = jobs.filter((job) => filter !== 'ready' && matches(job.name))
+  const count = media.data.items.filter((m) => m.status !== 'failed').length
 
   return (
     <>
@@ -97,18 +108,9 @@ export default function Videos() {
         action={
           mayManage && (
             <>
-              {stores && <CloudImport onFiles={addFiles} />}
-              <Button onClick={() => setYoutubeOpen(true)}>Tambah dari YouTube</Button>
-              <Button variant={stores ? 'plain' : 'primary'} onClick={() => setLinkOpen(true)}>
-                <Link2 className="size-4" aria-hidden /> Tambah dari tautan
-              </Button>
-              {stores && (
-                <>
-                  <Button onClick={() => setSlideOpen(true)}>
-                    <Sparkles className="size-4" aria-hidden /> Buat slide
-                  </Button>
-                  <Button variant="primary" onClick={() => fileInput.current?.click()}>
-                    <Upload className="size-4" aria-hidden /> Upload video atau foto
+              {stores && <>
+                  <Button variant="primary" className="w-full sm:w-auto" onClick={() => fileInput.current?.click()}>
+                    <Upload className="size-4" aria-hidden /> Unggah video atau foto
                   </Button>
                   <input
                     ref={fileInput}
@@ -122,8 +124,15 @@ export default function Videos() {
                       void addFiles(files, 'upload')
                     }}
                   />
-                </>
-              )}
+              </>}
+              {stores && <CloudImport onFiles={addFiles} />}
+              <Button onClick={() => setYoutubeOpen(true)}>Tambah dari YouTube</Button>
+              <Button variant={stores ? 'plain' : 'primary'} onClick={() => setLinkOpen(true)}>
+                <Link2 className="size-4" aria-hidden /> Tambah dari tautan
+              </Button>
+              {stores && <Button onClick={() => setSlideOpen(true)}>
+                <Sparkles className="size-4" aria-hidden /> Buat slide
+              </Button>}
             </>
           )
         }
@@ -147,7 +156,7 @@ export default function Videos() {
           <Link to="/paket" className="font-semibold underline">
             Lihat paket
           </Link>
-          {me.data?.tenant.purgeAt && items.some((m) => m.kind === 'file' && m.status === 'ready') && (
+          {me.data?.tenant.purgeAt && allItems.some((m) => m.kind === 'file' && m.status === 'ready') && (
             <span className="mt-1 block font-semibold text-warn">
               File hasil upload yang masih tersimpan dihapus pada {formatDate(me.data.tenant.purgeAt)} kalau paket tidak diperpanjang.
             </span>
@@ -155,10 +164,19 @@ export default function Videos() {
         </p>
       )}
 
-      {jobs.length > 0 && (
+      <div className="mb-4 grid gap-3">
+        <SearchField label="Cari media" value={search} onChange={setSearch} />
+        <div className="flex flex-wrap gap-2" aria-label="Filter status media">
+          <FilterPill active={filter === 'all'} onClick={() => setFilter('all')}>Semua</FilterPill>
+          <FilterPill active={filter === 'ready'} onClick={() => setFilter('ready')}>Siap tayang</FilterPill>
+          <FilterPill active={filter === 'processing'} onClick={() => setFilter('processing')}>Diproses</FilterPill>
+        </div>
+      </div>
+
+      {visibleJobs.length > 0 && (
         <ul className="mb-6 grid gap-2" aria-label="Unggahan berjalan">
-          {jobs.map((job) => (
-            <li key={job.id} className="rounded-md border border-line bg-surface px-4 py-3">
+          {visibleJobs.map((job) => (
+            <li key={job.id} className="app-card">
               <div className="flex items-center justify-between gap-4">
                 <p className="min-w-0 truncate font-semibold">{job.name}</p>
                 {job.error && (
@@ -189,7 +207,8 @@ export default function Videos() {
         </ul>
       )}
 
-      {items.length === 0 && jobs.length === 0 ? (
+      {items.length === 0 && visibleJobs.length === 0 ? (
+        query || filter !== 'all' ? <Empty title="Tidak ada media yang cocok">Ubah kata pencarian atau pilih filter lain.</Empty> :
         <Empty title="Belum ada media">
           {!mayManage
             ? 'Peran Anda belum punya akses untuk menambah video.'
@@ -198,14 +217,17 @@ export default function Videos() {
               : 'Tempel tautan YouTube, atau tautan langsung ke file MP4, WebM, JPG, atau PNG yang sudah Anda simpan di tempat lain.'}
         </Empty>
       ) : (
-        <ul className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((m) => {
             const thumb = thumbUrl(m)
             const failed = m.status === 'failed'
-            const locked = m.kind === 'file' && !stores && me.data?.tenant.storageOverride == null
+            const locked = isLocked(m)
             const image = isImageMime(m.mime)
+            const canMove = m.status === 'ready' && m.mime?.startsWith('video/') && m.size <= MAX_DRIVE_MOVE_BYTES
+            const moveToR2 = canMove && me.data?.platformAdmin && m.storage === 'drive'
+            const moveToDrive = canMove && me.data?.managedDriveAssigned && m.storage === 'r2'
             return (
-              <li key={m.id} className="grid content-start gap-2">
+              <li key={m.id} className="app-card grid content-start gap-3">
                 <button
                   type="button"
                   disabled={failed}
@@ -219,6 +241,11 @@ export default function Videos() {
                     // The first frame stands in for a thumbnail, since nothing from a linked video is stored.
                     <video src={`${m.url}#t=1`} preload="metadata" muted playsInline tabIndex={-1} className="size-full object-cover" />
                   )}
+                  {!failed && !image && <span className="absolute inset-0 grid place-items-center" aria-hidden>
+                    <span className="grid size-11 place-items-center rounded-full bg-black/65 text-white">
+                      <Play className="size-5 fill-current" />
+                    </span>
+                  </span>}
                   {m.duration && (
                     <span className="absolute right-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">
                       {image ? `Foto, ${Math.round(m.duration)} detik` : formatDuration(m.duration)}
@@ -227,6 +254,8 @@ export default function Videos() {
                 </button>
                 <div className="min-w-0">
                   <p className="line-clamp-2 font-semibold leading-snug">{m.title}</p>
+                  {isReady(m) &&
+                    <span className="mt-1 inline-flex rounded-full bg-ok/10 px-2 py-0.5 text-xs font-semibold text-ok">Siap tayang</span>}
                   {failed ? (
                     <p className="text-sm font-medium text-bad">{m.error}</p>
                   ) : locked ? (
@@ -235,10 +264,13 @@ export default function Videos() {
                     <p className="text-sm text-muted">
                       {SOURCE_LABEL[m.source] ?? m.source}
                       {m.kind === 'file' && `, ${formatBytes(m.size)}`}
-                      {m.storage && (m.storage === 'drive' ? ' · Tersimpan di Drive' : ' · Tersimpan di R2')}
                       {m.height ? `, ${m.height}p` : ''}
                     </p>
                   )}
+                  {m.storage && <p className="text-sm text-muted">
+                    {m.storage === 'drive' ? 'Google Drive' : 'Cloudflare R2'}
+                    {m.hasR2Backup === 1 && ' · Cadangan R2 tersedia'}
+                  </p>}
                   {!failed && (m.startDate || m.endDate) && (
                     <p className={cx('text-sm', m.endDate && m.endDate < today ? 'font-medium text-warn' : 'text-muted')}>
                       {m.endDate && m.endDate < today
@@ -247,21 +279,40 @@ export default function Videos() {
                     </p>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex gap-2">
                   {mayBroadcast && !failed && !locked && (
-                    <Button small onClick={() => setSending(m)}>
-                      <Send className="size-4" aria-hidden /> Kirim
+                    <Button variant="primary" className="flex-1" onClick={() => setSending(m)}>
+                      <Send className="size-4" aria-hidden /> Kirim ke TV
                     </Button>
                   )}
-                  {mayManage && !failed && (
-                    <Button small onClick={() => setRenaming(m)} aria-label={`Ubah ${m.title}`}>
-                      <Pencil className="size-4" aria-hidden />
-                    </Button>
-                  )}
-                  {mayManage && (
-                    <Button small variant="danger" onClick={() => remove(m)} aria-label={`Hapus ${m.title}`}>
-                      <Trash2 className="size-4" aria-hidden />
-                    </Button>
+                  {(mayManage || moveToR2 || moveToDrive) && (
+                    <details className="relative ml-auto" onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.currentTarget.open = false
+                        event.currentTarget.querySelector('summary')?.focus()
+                      }
+                    }}>
+                      <summary aria-label={`Tindakan untuk ${m.title}`}
+                        className="grid size-11 cursor-pointer list-none place-items-center rounded-lg border border-line bg-surface hover:bg-sunken [&::-webkit-details-marker]:hidden">
+                        <Ellipsis className="size-5" aria-hidden />
+                      </summary>
+                      <div className="absolute right-0 z-10 mt-2 grid w-max max-w-[calc(100vw-4rem)] gap-1 rounded-lg border border-line bg-surface p-2 shadow-lg"
+                        onClick={(event) => {
+                          if (!(event.target as HTMLElement).closest('button')) return
+                          const menu = event.currentTarget.closest('details')
+                          if (menu) {
+                            menu.open = false
+                            menu.querySelector('summary')?.focus()
+                          }
+                        }}>
+                        {mayManage && !failed && <Button small onClick={() => setRenaming(m)}>Ubah media</Button>}
+                        {moveToR2 &&
+                          <Button small onClick={() => setMoving(m)}>Pindahkan ke R2</Button>}
+                        {moveToDrive &&
+                          <Button small onClick={() => setMoving(m)}>Pindahkan ke Google Drive</Button>}
+                        {mayManage && <Button small variant="danger" onClick={() => remove(m)}>Hapus media</Button>}
+                      </div>
+                    </details>
                   )}
                 </div>
               </li>
@@ -282,6 +333,7 @@ export default function Videos() {
       {linkOpen && <LinkDialog onClose={() => setLinkOpen(false)} />}
       {sending && <SendDialog preset={{ value: `media:${sending.id}`, name: sending.title }} onClose={() => setSending(null)} />}
       {renaming && <RenameDialog media={renaming} onClose={() => setRenaming(null)} />}
+      {moving && <MoveStorageDialog media={moving} onClose={() => setMoving(null)} />}
       {preview && (
         <Modal title={preview.title} onClose={() => setPreview(null)} wide>
           {preview.kind === 'youtube' ? (
@@ -431,4 +483,23 @@ function RenameDialog({ media, onClose }: { media: Media; onClose: () => void })
       </form>
     </Modal>
   )
+}
+
+function MoveStorageDialog({ media, onClose }: { media: Media; onClose: () => void }) {
+  const { run, busy } = useAction()
+  const toDrive = media.storage === 'r2'
+  const target = toDrive ? 'Google Drive' : 'R2'
+  const source = toDrive ? 'R2' : 'Google Drive'
+  return <Modal title={`Pindahkan video ke ${target}`} onClose={busy ? () => {} : onClose}>
+    <p>AdCast akan menyiapkan salinan {media.title} di {target} dan memeriksa salinannya sebelum mengganti lokasi tayang.
+      Playlist dan jadwal tetap memakai video yang sama. File asli di {source} tetap disimpan sebagai cadangan.</p>
+    <div className="mt-4 flex flex-wrap gap-2">
+      <Button variant="primary" busy={busy} onClick={async () => {
+        const result = await run(() => api<{ ok: boolean }>('POST', '/api/media/' + encodeURIComponent(media.id) + (toDrive ? '/move-to-drive' : '/move-to-r2'), {}),
+          `Video dipindahkan ke ${target}`)
+        if (result?.ok) onClose()
+      }}>Pindahkan ke {target}</Button>
+      <Button disabled={busy} onClick={onClose}>Batal</Button>
+    </div>
+  </Modal>
 }

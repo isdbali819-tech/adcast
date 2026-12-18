@@ -7,6 +7,9 @@ import type { AppEnv, Bindings } from '../src/worker/env'
 import { hashPassword, sha256, totpAt } from '../src/worker/lib/crypto'
 import productionAuth from '../src/worker/routes/auth'
 import platform from '../src/worker/routes/platform'
+import billing, { midtransWebhook } from '../src/worker/routes/billing'
+import { tenantPlan } from '../src/worker/lib/plan'
+import { PLANS } from '../src/shared/plans'
 
 const origin = 'https://stage.example'
 let db: DatabaseSync
@@ -173,6 +176,8 @@ it('lists only managed Drive accounts and audits valid assignment changes withou
   })
   const assign = (account: string | null) => request('/tenants/other/managed-drive', 'PUT', cookie, { account })
   expect((await assign('private000000001')).status).toBe(409)
+  expect((await assign('managed000000001')).status).toBe(409)
+  env.DRIVE_HYBRID_ENABLED = '1'
   expect((await assign('managed000000002')).status).toBe(409)
   expect((await assign('managed000000001')).status).toBe(200)
   expect((await assign('managed000000001')).status).toBe(200)
@@ -260,4 +265,52 @@ it('connects a global Drive from the platform portal with the existing callback 
   expect(db.prepare('SELECT label,platform_managed,quota_limit_bytes FROM storage_accounts').get())
     .toMatchObject({ label: 'managed@example.org', platform_managed: 1, quota_limit_bytes: 1000 })
   expect(db.prepare('SELECT COUNT(*) AS total FROM drive_tenants').get()).toMatchObject({ total: 0 })
+})
+
+it('gates live orders, verifies settlement from production API and activates only the paying tenant once', async () => {
+  env.MIDTRANS_MODE = 'production'
+  env.MIDTRANS_PRODUCTION_SERVER_KEY = 'synthetic-production-key'
+  env.MIDTRANS_SANDBOX_SERVER_KEY = 'synthetic-sandbox-key'
+  const tasks: Promise<unknown>[] = []
+  const ctx = { waitUntil(p: Promise<unknown>) { tasks.push(p) } } as ExecutionContext
+  const app = new Hono<AppEnv>()
+  app.route('/billing', billing)
+  app.route('/notification', midtransWebhook)
+  const post = (path: string, body: object = {}) => app.request(origin + path, {
+    method: 'POST', headers: { Cookie: 'adcast_session=one', 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }, env, ctx)
+  expect((await post('/billing/orders', { plan: 'pro', months: 1 })).status).toBe(400)
+  env.MIDTRANS_LIVE_ENABLED = '1'
+  db.exec("INSERT INTO tenant_storage_limits (tenant_id,limit_bytes) VALUES ('t',123)")
+  const created = await post('/billing/orders', { plan: 'pro', months: 1 })
+  expect(created.status).toBe(200)
+  const { id } = await created.json() as { id: string }
+  expect(db.prepare('SELECT payment_environment FROM orders WHERE id=?').get(id)?.payment_environment).toBe('production')
+  const amount = db.prepare('SELECT amount FROM orders WHERE id=?').get(id)?.amount
+  const mock = vi.fn(async (url: string, init: RequestInit) => {
+    expect(init.headers).toMatchObject({ Authorization: 'Basic ' + btoa('synthetic-production-key:') })
+    if (url === 'https://app.midtrans.com/snap/v1/transactions') {
+      expect(JSON.parse(String(init.body)).enabled_payments).toEqual(['other_qris','bni_va','echannel'])
+      return Response.json({ redirect_url: 'https://app.midtrans.com/snap/v2/vtweb/test' })
+    }
+    expect(url).toBe('https://api.midtrans.com/v2/' + id + '/status')
+    return Response.json({ order_id: id, gross_amount: String(amount) + '.00', currency: 'IDR', payment_type: 'qris', transaction_status: status })
+  })
+  let status = 'pending'
+  vi.stubGlobal('fetch', mock)
+  expect((await post('/billing/orders/' + id + '/checkout')).status).toBe(200)
+  env.MIDTRANS_LIVE_ENABLED = '0'
+  const notify = () => post('/notification', { order_id: id, transaction_status: 'settlement' })
+  expect(await (await notify()).json()).toMatchObject({ status: 'pending' })
+  expect((await tenantPlan(env.DB, 't')).id).not.toBe('pro')
+  status = 'settlement'
+  expect(await (await notify()).json()).toMatchObject({ status: 'paid' })
+  const first = await tenantPlan(env.DB, 't')
+  expect(first.id).toBe('pro')
+  expect(first.rules).toEqual({ ...PLANS.pro, maxStorage: PLANS.pro.maxStorage + 123 })
+  expect(await (await notify()).json()).toMatchObject({ status: 'paid' })
+  expect((await tenantPlan(env.DB, 't')).expiresAt).toBe(first.expiresAt)
+  expect((await tenantPlan(env.DB, 'other')).id).not.toBe('pro')
+  await Promise.all(tasks)
+  expect(db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action='billing.paid'").get()?.n).toBe(1)
 })

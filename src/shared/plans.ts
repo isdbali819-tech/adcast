@@ -125,6 +125,7 @@ export type Order = {
   months: number
   price: number
   provider?: 'manual' | 'midtrans'
+  paymentEnvironment?: 'sandbox' | 'production' | null
   uniqueCode: number
   amount: number
   status: OrderStatus

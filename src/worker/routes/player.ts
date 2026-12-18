@@ -1,4 +1,4 @@
-import { streamDriveMedia, type DriveMedia } from '../lib/drive-media'
+import { driveRange, streamDriveMedia, type DriveMedia } from '../lib/drive-media'
 import { Hono } from 'hono'
 import type { PrayerConfig } from '../../shared/prayer'
 import { TIMEZONES, type OpeningHours, type Timezone } from '../../shared/types'
@@ -54,9 +54,9 @@ playerApi.get('/me', async (c) => {
   const device = await deviceFromToken(c.env, bearer(c))
   if (!device) throw fail(401, 'Layar tidak terdaftar')
   const [tenant, branch] = await Promise.all([
-    c.env.DB.prepare('SELECT name, brand_color, logo_version FROM tenants WHERE id = ?')
+    c.env.DB.prepare('SELECT name, brand_color, logo_version, show_name_on_tv FROM tenants WHERE id = ?')
       .bind(device.tenant_id)
-      .first<{ name: string; brand_color: string; logo_version: number }>(),
+      .first<{ name: string; brand_color: string; logo_version: number; show_name_on_tv: number }>(),
     c.env.DB.prepare(
       `SELECT d.rotation, b.timezone, b.prayer_enabled, b.prayer_lat, b.prayer_lng, b.prayer_pause, b.prayer_jumat,
               b.ticker_enabled, b.ticker_text, b.ticker_speed, b.ticker_bg,
@@ -100,6 +100,7 @@ playerApi.get('/me', async (c) => {
     hours,
     tenant: {
       name: tenant?.name ?? '',
+      showNameOnTv: tenant?.show_name_on_tv !== 0,
       brandColor: tenant?.brand_color ?? '#0f766e',
       logoUrl: tenant?.logo_version ? `/media/logo/${device.tenant_id}?v=${tenant.logo_version}` : null,
     },
@@ -142,10 +143,10 @@ async function tenantOf(c: Ctx): Promise<string> {
   throw fail(401, 'Tidak sah')
 }
 
-async function serve(c: Ctx, key: string, cacheControl: string) {
+async function serve(c: Ctx, key: string, cacheControl: string, expectedSize?: number) {
   const hasRange = !!c.req.header('range')
   const object = await c.env.MEDIA.get(key, { range: c.req.raw.headers, onlyIf: c.req.raw.headers })
-  if (!object) throw fail(404, 'File tidak ditemukan')
+  if (!object || (expectedSize !== undefined && object.size !== expectedSize)) throw fail(404, 'File tidak ditemukan')
 
   const headers = new Headers()
   object.writeHttpMetadata(headers)
@@ -155,10 +156,12 @@ async function serve(c: Ctx, key: string, cacheControl: string) {
   headers.set('x-content-type-options', 'nosniff')
   if (!('body' in object)) return new Response(null, { status: 304, headers })
 
-  const range = object.range as { offset?: number; length?: number } | undefined
+  const range = object.range
   if (hasRange && range) {
-    const offset = range.offset ?? 0
-    const length = range.length ?? object.size - offset
+    const offset = 'suffix' in range && typeof range.suffix === 'number'
+      ? Math.max(0, object.size - range.suffix)
+      : ('offset' in range ? (range.offset ?? 0) : 0)
+    const length = 'length' in range && typeof range.length === 'number' ? range.length : object.size - offset
     headers.set('content-range', `bytes ${offset}-${offset + length - 1}/${object.size}`)
     headers.set('content-length', String(length))
     return new Response(object.body, { status: 206, headers })
@@ -183,7 +186,21 @@ mediaFiles.get('/:id', async (c) => {
     .bind(c.req.param('id'), tenantId)
     .first<DriveMedia & { r2_key: string | null }>()
   if (!row) throw fail(404, 'Video tidak ditemukan')
-  if (row.drive_account) return streamDriveMedia(c,row)
+  if (row.drive_account) {
+    try {
+      return await streamDriveMedia(c, row)
+    } catch (error) {
+      if (!row.r2_key || c.req.raw.signal.aborted) throw error
+      const range = c.req.header('Range')
+      if (range && !driveRange(range, row.size)) throw error
+      // Only a same-size backup on this authorized media row can substitute for Drive.
+      try {
+        return await serve(c, row.r2_key, 'private, no-store', row.size)
+      } catch {
+        throw error
+      }
+    }
+  }
   if (!row.r2_key) throw fail(404,'Video tidak ditemukan')
   return serve(c, row.r2_key, 'private, max-age=31536000, immutable')
 })

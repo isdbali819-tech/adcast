@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { audit, fail, readBody, type AppEnv, type Ctx } from '../env'
 import { newId, newToken, sha256 } from '../lib/crypto'
-import { about, canManageDrive, driveKey, exchange, Reconnect, scope, seal, unseal } from '../lib/drive'
+import { about, canManageDrive, driveEnabledForTenant, driveKey, exchange, Reconnect, scope, seal, unseal } from '../lib/drive'
 import { requireAuth } from '../session'
 import { requirePlatformAdmin } from './billing'
 import { portalToken, portalUser } from './platform'
@@ -50,9 +50,10 @@ export function storageRoutes(mode: boolean | 'production' = false, portalOnly =
     }
     const auth = c.get('auth')
     if (mode === 'production' && c.env.DRIVE_HYBRID_ENABLED !== '1') throw fail(404, 'Tidak ditemukan')
-    const operator = canManageDrive(c.env, auth, origin)
+    const tenantAllowed = mode !== 'production' || await driveEnabledForTenant(c.env, auth.tenantId)
+    const operator = tenantAllowed && canManageDrive(c.env, auth, origin)
     const owner =
-      tenantScoped && auth.isOwner && origin.startsWith('https://') && origin === c.env.DRIVE_ORIGIN
+      tenantScoped && tenantAllowed && auth.isOwner && origin.startsWith('https://') && origin === c.env.DRIVE_ORIGIN
     const platformOrigin = mode === 'production' && origin.startsWith('https://') && origin === c.env.DRIVE_ORIGIN
     if (isManaged(c) || (!owner && !operator && platformOrigin && c.req.path.endsWith(callback)))
       return requirePlatformAdmin(c, () => checkConfiguration(c, next))

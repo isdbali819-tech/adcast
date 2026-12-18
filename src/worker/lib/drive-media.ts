@@ -27,10 +27,13 @@ export async function driveAuthorization(env: Bindings, account: string, tenant:
   const row = await env.DB.prepare(
     `SELECT a.provider_subject,a.encrypted_refresh_token FROM storage_accounts a WHERE a.id=? AND (
       EXISTS (SELECT 1 FROM drive_tenants d WHERE d.account=a.id AND d.tenant=?) OR
-      (a.platform_managed=1 AND EXISTS (SELECT 1 FROM media m WHERE m.drive_account=a.id AND m.tenant_id=?))
+      (a.platform_managed=1 AND (
+        EXISTS (SELECT 1 FROM media m WHERE m.drive_account=a.id AND m.tenant_id=?)
+        OR EXISTS (SELECT 1 FROM tenant_managed_drive d WHERE d.account=a.id AND d.tenant=?)
+      ))
     )`,
   )
-    .bind(account, tenant, tenant)
+    .bind(account, tenant, tenant, tenant)
     .first<{ provider_subject: string; encrypted_refresh_token: string }>()
   if (!row) throw fail(404, 'Penyimpanan video tidak ditemukan')
   const refresh = await unseal(
@@ -107,39 +110,7 @@ export async function startDriveUpload(c: Ctx, id: string, video: NewVideo, mana
   if (!row) return false
   try {
     const authorization = await driveAuthorization(env, row.drive_account, tenantId)
-    const generated = await fetch(files + 'generateIds?count=1&space=drive', {
-      headers: { Authorization: authorization },
-      redirect: 'error',
-      signal: timeout(),
-    })
-    if (!generated.ok) throw fail(409, 'Gagal menyediakan ID video')
-    const remote = (await generated.json<{ ids: string[] }>()).ids?.[0]
-    if (!remote || !/^[\w-]+$/.test(remote)) throw fail(409, 'ID video penyimpanan tidak valid')
-    const res = await fetch(uploads, {
-      method: 'POST',
-      redirect: 'error',
-      signal: timeout(),
-      headers: {
-        Authorization: authorization,
-        'Content-Type': 'application/json',
-        'X-Upload-Content-Type': video.mime,
-        'X-Upload-Content-Length': String(video.size),
-      },
-      body: JSON.stringify({
-        id: remote,
-        name: video.title,
-        mimeType: video.mime,
-        appProperties: { adcastVideo: id },
-      }),
-    })
-    const link = res.headers.get('Location')
-    if (!res.ok || !link || new URL(link).origin !== googleOrigin)
-      throw fail(409, 'Sesi unggah gagal dibuat')
-    const encrypted = await seal(
-      await driveKey(env.DRIVE_KEY!),
-      'production-upload:' + tenantId + ':' + id,
-      link,
-    )
+    const { remote, encrypted } = await openDriveUpload(env, tenantId, id, video, authorization)
     const saved = await env.DB.prepare(
       'UPDATE media SET drive_file=?,drive_session=?,drive_lease=0 WHERE id=? AND tenant_id=? AND drive_lease=?',
     )
@@ -157,11 +128,50 @@ export async function startDriveUpload(c: Ctx, id: string, video: NewVideo, mana
   }
 }
 
-export async function withDriveLease<T>(env: Bindings, row: DriveMedia, run: (lease: number) => Promise<T>) {
+async function openDriveUpload(
+  env: Bindings, tenantId: string, id: string, video: Pick<NewVideo, 'mime' | 'size' | 'title'>, authorization: string,
+) {
+  const generated = await fetch(files + 'generateIds?count=1&space=drive', {
+    headers: { Authorization: authorization },
+    redirect: 'error',
+    signal: timeout(),
+  })
+  if (!generated.ok) throw fail(409, 'Gagal menyediakan ID video')
+  const remote = (await generated.json<{ ids: string[] }>()).ids?.[0]
+  if (!remote || !/^[\w-]+$/.test(remote)) throw fail(409, 'ID video penyimpanan tidak valid')
+  const res = await fetch(uploads, {
+    method: 'POST',
+    redirect: 'error',
+    signal: timeout(),
+    headers: {
+      Authorization: authorization,
+      'Content-Type': 'application/json',
+      'X-Upload-Content-Type': video.mime,
+      'X-Upload-Content-Length': String(video.size),
+    },
+    body: JSON.stringify({
+      id: remote,
+      name: video.title,
+      mimeType: video.mime,
+      appProperties: { adcastVideo: id },
+    }),
+  })
+  const link = res.headers.get('Location')
+  if (!res.ok || !link || new URL(link).origin !== googleOrigin)
+    throw fail(409, 'Sesi unggah gagal dibuat')
+  const encrypted = await seal(
+    await driveKey(env.DRIVE_KEY!),
+    'production-upload:' + tenantId + ':' + id,
+    link,
+  )
+  return { remote, encrypted }
+}
+
+export async function withDriveLease<T>(env: Bindings, row: Omit<DriveMedia, 'drive_account'> & { drive_account: string | null }, run: (lease: number) => Promise<T>) {
   const now = Date.now(),
     lease = now + 120000
   const locked = await env.DB.prepare(
-    'UPDATE media SET drive_lease=? WHERE id=? AND tenant_id=? AND drive_account=? AND status=? AND drive_session IS ? AND drive_lease<=?',
+    'UPDATE media SET drive_lease=? WHERE id=? AND tenant_id=? AND drive_account IS ? AND status=? AND drive_session IS ? AND drive_lease<=?',
   )
     .bind(lease, row.id, row.tenant_id, row.drive_account, row.status, row.drive_session, now)
     .run()
@@ -186,6 +196,7 @@ async function sessionRequest(
   authorization: string,
   offset?: number,
   bytes?: ArrayBuffer,
+  signal?: AbortSignal,
 ) {
   if (!row.drive_session) throw fail(409, 'Sesi unggah tidak tersedia')
   const url = await unseal(
@@ -198,7 +209,7 @@ async function sessionRequest(
   const reply = await fetch(url, {
     method: 'PUT',
     redirect: 'manual',
-    signal: timeout(45000),
+    signal: signal ? AbortSignal.any([signal, timeout(45000)]) : timeout(45000),
     headers: {
       Authorization: authorization,
       'Content-Type': row.mime,
@@ -282,14 +293,14 @@ function mediaURL(row: DriveMedia) {
   return files + row.drive_file
 }
 
-export async function driveFetch(row: DriveMedia, authorization: string, range?: string) {
+export async function driveFetch(row: DriveMedia, authorization: string, range?: string, signal?: AbortSignal) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 15000)
   let reply: Response
   try {
     reply = await fetch(mediaURL(row) + '?alt=media', {
       redirect: 'error',
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       headers: {
         Authorization: authorization,
         'Accept-Encoding': 'identity',
@@ -349,6 +360,10 @@ export async function streamDriveMedia(c: Ctx, row: DriveMedia) {
 export async function trashDriveMedia(env: Bindings, row: DriveMedia) {
   if (!row.drive_file) return
   const authorization = await driveAuthorization(env, row.drive_account, row.tenant_id)
+  await trashDriveFile(row, authorization)
+}
+
+async function trashDriveFile(row: DriveMedia, authorization: string) {
   const res = await fetch(mediaURL(row), {
     method: 'PATCH',
     redirect: 'error',
@@ -358,4 +373,54 @@ export async function trashDriveMedia(env: Bindings, row: DriveMedia) {
   })
   if (!res.ok && res.status !== 404) throw fail(409, 'Video gagal dipindahkan ke Sampah')
   await res.body?.cancel()
+}
+
+export async function copyR2VideoToDrive(
+  env: Bindings,
+  source: Omit<DriveMedia, 'drive_account'> & { r2_key: string },
+  account: string,
+  commit: (destination: DriveMedia) => Promise<void>,
+) {
+  const authorization = await driveAuthorization(env, account, source.tenant_id)
+  const { remote, encrypted } = await openDriveUpload(env, source.tenant_id, source.id, source, authorization)
+  const destination: DriveMedia = { ...source, drive_account: account, drive_file: remote, drive_session: encrypted }
+  const signal = AbortSignal.timeout(75_000)
+  const hashes: Uint8Array[] = []
+  const hash = async (bytes: ArrayBuffer) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  try {
+    for (let offset = 0; offset < source.size; offset += UPLOAD_PART_SIZE) {
+      signal.throwIfAborted()
+      const length = Math.min(UPLOAD_PART_SIZE, source.size - offset)
+      const part = await env.MEDIA.get(source.r2_key, { range: { offset, length } })
+      if (!part || part.size !== source.size) throw fail(409, 'File sumber R2 berubah atau tidak tersedia')
+      const bytes = await part.arrayBuffer()
+      if (bytes.byteLength !== length) throw fail(409, 'Bagian video R2 terpotong')
+      hashes.push(await hash(bytes))
+      if (await sessionRequest(env, destination, authorization, offset, bytes, signal) !== offset + length)
+        throw fail(409, 'Bagian video belum tersimpan di Drive')
+    }
+    for (let part = 0; part < hashes.length; part++) {
+      signal.throwIfAborted()
+      const offset = part * UPLOAD_PART_SIZE
+      const length = Math.min(UPLOAD_PART_SIZE, source.size - offset)
+      const end = offset + length - 1
+      const copy = await driveFetch(destination, authorization, `bytes=${offset}-${end}`, signal)
+      if (copy.headers.get('Content-Range') !== `bytes ${offset}-${end}/${source.size}` ||
+          Number(copy.headers.get('Content-Length')) !== length) {
+        await copy.body?.cancel()
+        throw fail(409, 'Ukuran salinan Drive tidak cocok')
+      }
+      const bytes = await copy.arrayBuffer()
+      const digest = await hash(bytes)
+      if (bytes.byteLength !== length || !digest.every((byte, i) => byte === hashes[part][i]))
+        throw fail(409, 'Isi salinan Drive tidak cocok')
+    }
+    await commit(destination)
+  } catch (error) {
+    // Keep the verified destination when D1 may have committed despite a failed response.
+    const reference = await env.DB.prepare('SELECT 1 AS used FROM media WHERE id=? AND tenant_id=? AND drive_file=?')
+      .bind(source.id, source.tenant_id, remote).first().catch(() => ({ used: 1 }))
+    if (!reference) await trashDriveFile(destination, authorization).catch(() => {})
+    throw error
+  }
 }

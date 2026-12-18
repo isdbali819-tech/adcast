@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { ALL_PERMISSIONS } from '../../shared/types'
-import { audit, fail, readBody, type AppEnv } from '../env'
+import { audit, fail, hub, readBody, type AppEnv } from '../env'
 import { hashPassword, newId } from '../lib/crypto'
 import { assertRoom, tenantPlan } from '../lib/plan'
 import { requireAuth, requirePerm } from '../session'
@@ -184,6 +184,7 @@ app.patch('/tenant', requirePerm('settings'), async (c) => {
       name: z.string().trim().min(2).max(80),
       brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       alertThreshold: z.number().int().min(1).max(1000),
+      showNameOnTv: z.boolean().optional(),
     }),
   )
   const { tenantId } = c.get('auth')
@@ -193,9 +194,15 @@ app.patch('/tenant', requirePerm('settings'), async (c) => {
     c.env.DB.prepare('SELECT brand_color FROM tenants WHERE id = ?').bind(tenantId).first<{ brand_color: string }>(),
   ])
   if (!plan.rules.branding && brandColor !== current?.brand_color) throw fail(403, BRANDING_LOCKED)
-  await c.env.DB.prepare('UPDATE tenants SET name = ?, brand_color = ?, alert_threshold = ? WHERE id = ?')
-    .bind(body.name, brandColor, body.alertThreshold, tenantId)
-    .run()
+  const showName = body.showNameOnTv === undefined ? null : Number(body.showNameOnTv)
+  await c.env.DB.prepare(
+    'UPDATE tenants SET name = ?, brand_color = ?, alert_threshold = ?, show_name_on_tv = COALESCE(?, show_name_on_tv) WHERE id = ?',
+  ).bind(body.name, brandColor, body.alertThreshold, showName, tenantId).run()
+  if (showName !== null) {
+    c.executionCtx.waitUntil(hub(c.env, tenantId).refreshPlayers().catch((error) => {
+      console.error('Failed to refresh tenant players', error)
+    }))
+  }
   audit(c, 'settings.updated', body)
   return c.json({ ok: true })
 })

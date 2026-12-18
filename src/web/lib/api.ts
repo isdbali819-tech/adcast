@@ -51,6 +51,7 @@ export type Me = {
     brandColor: string
     logoUrl: string | null
     alertThreshold: number
+    showNameOnTv?: boolean
   }
   role: string
   permissions: Permission[]
@@ -59,6 +60,7 @@ export type Me = {
   storageAdmin: boolean
   driveUpload: boolean
   managedStorageAdmin: boolean
+  managedDriveAssigned: boolean
   billing: boolean
   push: { publicKey: string | null }
   integrations: {
@@ -112,6 +114,7 @@ export type Media = {
   height: number | null
   hasThumb: number
   storage?: 'drive' | 'r2' | null
+  hasR2Backup?: number
   error: string | null
   startDate: string | null
   endDate: string | null

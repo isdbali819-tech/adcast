@@ -1,10 +1,10 @@
-import { Plus } from 'lucide-react'
+import { Plus, TriangleAlert, Tv } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import type { Target } from '../../shared/types'
 import { ContentSelect, splitContent, TargetPicker, targetReady } from '../components'
-import { api, can, useBranches, useDevices, useMe, useMedia, usePlaylists, useSchedules, type Schedule } from '../lib/api'
+import { api, can, useBranches, useDevices, useGroups, useMe, useMedia, usePlaylists, useSchedules, type Device, type Schedule } from '../lib/api'
 import { DAY_NAMES } from '../lib/format'
-import { Button, Check, cx, Empty, Failed, Input, Loading, Modal, PageHeader, useAction } from '../ui'
+import { Button, Check, cx, Empty, Failed, FilterPill, Input, Loading, Modal, PageHeader, useAction } from '../ui'
 
 export default function Schedules() {
   const me = useMe()
@@ -13,7 +13,9 @@ export default function Schedules() {
   const playlists = usePlaylists()
   const branches = useBranches()
   const devices = useDevices()
+  const groups = useGroups()
   const { run } = useAction()
+  const [day, setDay] = useState<number | null>(null)
   const [editing, setEditing] = useState<Schedule | 'new' | null>(null)
 
   const mayManage = can(me.data, 'schedule')
@@ -28,7 +30,7 @@ export default function Schedules() {
 
   const targetName = (t: Target) => {
     if (t.type === 'all') return 'Semua TV'
-    const pool = t.type === 'branch' ? branches.data : devices.data
+    const pool = t.type === 'branch' ? branches.data : t.type === 'group' ? groups.data : devices.data
     const names = t.ids.map((id) => pool?.find((x) => x.id === id)?.name).filter(Boolean)
     return names.length ? names.join(', ') : 'Tujuan terhapus'
   }
@@ -36,6 +38,10 @@ export default function Schedules() {
   const dayText = (days: number[]) =>
     days.length === 7 ? 'Setiap hari' : [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d)).map((d) => DAY_NAMES[d]).join(', ')
 
+  const agenda = schedules.data.filter((schedule) => day === null || schedule.days.includes(day))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+  const hasOverlap = (schedule: Schedule) => Boolean(devices.data?.length && schedules.data.some((other) =>
+    schedule.id !== other.id && schedulesOverlap(schedule, other, devices.data)))
   const toggle = (s: Schedule) =>
     run(
       () => api('PUT', `/api/schedules/${s.id}`, { ...s, enabled: !s.enabled }),
@@ -54,38 +60,49 @@ export default function Schedules() {
         lead="Tayangan mulai otomatis pada jam yang ditentukan, mengikuti waktu setempat tiap cabang (WIB, WITA, atau WIT)."
         action={
           mayManage && (
-            <Button variant="primary" onClick={() => setEditing('new')}>
-              <Plus className="size-4" aria-hidden /> Buat jadwal
+            <Button variant="primary" className="w-full sm:w-auto" onClick={() => setEditing('new')}>
+              <Plus className="size-4" aria-hidden /> Tambah jadwal
             </Button>
           )
         }
       />
 
-      {schedules.data.length === 0 ? (
-        <Empty title="Belum ada jadwal">
+      {schedules.data.length > 0 && <div className="mb-4 flex flex-wrap gap-2" aria-label="Filter hari jadwal">
+        <FilterPill active={day === null} onClick={() => setDay(null)}>Semua hari</FilterPill>
+        {[1, 2, 3, 4, 5, 6, 0].map((value) => <FilterPill key={value} active={day === value}
+          onClick={() => setDay(value)}>{DAY_NAMES[value]}</FilterPill>)}
+      </div>}
+
+      {agenda.length === 0 ? (
+        <Empty title={day === null ? "Belum ada jadwal" : `Tidak ada jadwal hari ${DAY_NAMES[day]}`}>
           Contoh pemakaian: promo makan siang yang tayang pukul 11.00 sampai 13.00 setiap hari kerja.
         </Empty>
       ) : (
         <ul className="grid gap-3">
-          {schedules.data.map((s) => (
+          {agenda.map((s) => (
             <li
               key={s.id}
               className={cx(
-                'grid gap-3 rounded-lg border border-line bg-surface p-4 sm:grid-cols-[8.5rem_1fr_auto] sm:items-center',
+                'app-card grid gap-3 border-l-4 border-l-brand sm:grid-cols-[8.5rem_1fr_auto] sm:items-start',
                 !s.enabled && 'opacity-70',
               )}
             >
-              <p className="text-2xl font-bold tabular-nums">
+              <p className="text-lg font-bold tabular-nums">
                 {s.startTime}
-                {s.endTime && <span className="block text-base font-medium text-muted">sampai {s.endTime}</span>}
+                {s.endTime && <span className="text-sm font-medium text-muted"> – {s.endTime}</span>}
               </p>
               <div className="min-w-0">
                 <h2 className="font-bold">
                   {s.name} {!s.enabled && <span className="font-medium text-muted">(dimatikan)</span>}
                 </h2>
-                <p className="text-sm text-muted">
-                  {dayText(s.days)}. Memutar {contentName(s)} di {targetName(s.target)}.
+                <p className="mt-1 text-sm text-muted">{contentName(s)}</p>
+                <p className="mt-1 flex items-center gap-2 text-sm text-muted">
+                  <Tv className="size-4 shrink-0" aria-hidden /> {targetName(s.target)}
                 </p>
+                <p className="mt-1 text-xs text-muted">{dayText(s.days)}</p>
+                {hasOverlap(s) && <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-warn">
+                  <TriangleAlert className="size-4" aria-hidden /> Jadwal tumpang tindih
+                </p>}
               </div>
               {mayManage && (
                 <div className="flex flex-wrap gap-2">
@@ -110,6 +127,30 @@ export default function Schedules() {
   )
 }
 
+type ScheduleWindow = Pick<Schedule, 'startTime' | 'endTime' | 'days' | 'enabled' | 'target'>
+
+function schedulesOverlap(first: ScheduleWindow, second: ScheduleWindow, devices: Device[]) {
+  if (!first.enabled || !second.enabled || !first.startTime || !second.startTime || !first.endTime || !second.endTime) return false
+  const minutes = (time: string) => {
+    const [hour, minute] = time.split(':').map(Number)
+    return hour * 60 + minute
+  }
+  const windows = ({ days, startTime, endTime }: ScheduleWindow) => {
+    const start = minutes(startTime)
+    const end = minutes(endTime!)
+    return days.map((day) => ({
+      start: day * 1440 + start,
+      end: day * 1440 + end + (end <= start ? 1440 : 0),
+    }))
+  }
+  const canReach = ({ type, ids }: Target, device: Device) => type === 'all' ||
+    ids.includes(type === 'device' ? device.id : type === 'branch' ? device.branchId : (device.groupId ?? ''))
+  if (!devices.some((device) => canReach(first.target, device) && canReach(second.target, device))) return false
+  const week = 7 * 1440
+  return windows(first).some((a) => windows(second).some((b) =>
+    [-week, 0, week].some((shift) => a.start < b.end + shift && b.start + shift < a.end)))
+}
+
 function ScheduleEditor({ schedule, onClose }: { schedule: Schedule | null; onClose: () => void }) {
   const { run, busy } = useAction()
   const [name, setName] = useState(schedule?.name ?? '')
@@ -118,6 +159,11 @@ function ScheduleEditor({ schedule, onClose }: { schedule: Schedule | null; onCl
   const [days, setDays] = useState<number[]>(schedule?.days ?? [1, 2, 3, 4, 5])
   const [startTime, setStartTime] = useState(schedule?.startTime ?? '11:00')
   const [endTime, setEndTime] = useState(schedule?.endTime ?? '')
+  const existing = useSchedules()
+  const devices = useDevices()
+  const conflicts = existing.data?.find((other) => other.id !== schedule?.id && schedulesOverlap({
+    target, days, startTime, endTime: endTime || null, enabled: schedule?.enabled ?? true,
+  }, other, devices.data ?? []))
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -171,6 +217,9 @@ function ScheduleEditor({ schedule, onClose }: { schedule: Schedule | null; onCl
           </div>
         </fieldset>
         <TargetPicker value={target} onChange={setTarget} />
+        {conflicts && <p role="status" className="app-card border-warn/50 text-sm text-warn">
+          Waktu tayang tumpang tindih dengan “{conflicts.name}” di setidaknya satu layar.
+        </p>}
         <Button
           type="submit"
           variant="primary"

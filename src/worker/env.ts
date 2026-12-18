@@ -26,6 +26,7 @@ export type Bindings = {
   DROPBOX_APP_KEY?: string
   ONEDRIVE_CLIENT_ID?: string
   QRIS_PAYLOAD?: string
+  MIDTRANS_SANDBOX_SERVER_KEY?: string
   ADMIN_EMAILS?: string
 }
 

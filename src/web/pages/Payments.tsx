@@ -39,7 +39,7 @@ export function PaymentOrders({ endpoint, email, tenant }: { endpoint: string; e
       {orders.data.length === 0 ? (
         <Empty title="Belum ada pesanan">{tenant ? "Pesanan paket tenant ini akan muncul di sini." : "Pesanan paket dari semua usaha akan muncul di sini."}</Empty>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="castora-list divide-y divide-line">
           {orders.data.map((o) => {
             const amount = o.amount.toLocaleString('id-ID')
             const urgent = o.status === 'pending' && !!o.claimedAt
@@ -66,7 +66,7 @@ export function PaymentOrders({ endpoint, email, tenant }: { endpoint: string; e
                 <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                   <span
                     className={cx(
-                      'mr-2 text-sm font-semibold',
+                      'mr-2 rounded-full bg-sunken px-3 py-1 text-sm font-semibold',
                       urgent ? 'text-warn' : o.status === 'paid' ? 'text-ok' : o.status === 'rejected' ? 'text-bad' : 'text-muted',
                     )}
                   >

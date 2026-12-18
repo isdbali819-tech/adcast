@@ -73,7 +73,7 @@ function ManagedDriveAssignment({ tenant }: { tenant: TenantQuota }) {
     queryFn: () => api<Account[]>('GET', managedStoragePath),
     gcTime: 0,
   })
-  if (accounts.isPending) return <Loading what="penyimpanan AdCast" />
+  if (accounts.isPending) return <Loading what="penyimpanan Castora" />
   if (accounts.error) return <Failed error={accounts.error} retry={() => accounts.refetch()} />
   return <form key={JSON.stringify([tenant.id, tenant.managedDrive])} className="grid gap-3 border-t border-line pt-4" onSubmit={(event) => {
     event.preventDefault()
@@ -83,7 +83,7 @@ function ManagedDriveAssignment({ tenant }: { tenant: TenantQuota }) {
       'Penyimpanan tenant diperbarui',
     )
   }}>
-    <label className="grid gap-2">Penyimpanan video yang dikelola AdCast
+    <label className="grid gap-2">Penyimpanan video yang dikelola Castora
       <select name="account" defaultValue={tenant.managedDrive ?? ''} className="rounded-lg border border-line bg-surface p-2" disabled={busy}>
         <option value="">Gunakan pengaturan penyimpanan tenant</option>
         {accounts.data.map((account) => <option key={account.id} value={account.id} disabled={account.status !== 'active' && account.id !== tenant.managedDrive}>

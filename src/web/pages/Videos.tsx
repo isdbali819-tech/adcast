@@ -491,7 +491,7 @@ function MoveStorageDialog({ media, onClose }: { media: Media; onClose: () => vo
   const target = toDrive ? 'Google Drive' : 'R2'
   const source = toDrive ? 'R2' : 'Google Drive'
   return <Modal title={`Pindahkan video ke ${target}`} onClose={busy ? () => {} : onClose}>
-    <p>AdCast akan menyiapkan salinan {media.title} di {target} dan memeriksa salinannya sebelum mengganti lokasi tayang.
+    <p>Castora akan menyiapkan salinan {media.title} di {target} dan memeriksa salinannya sebelum mengganti lokasi tayang.
       Playlist dan jadwal tetap memakai video yang sama. File asli di {source} tetap disimpan sebagai cadangan.</p>
     <div className="mt-4 flex flex-wrap gap-2">
       <Button variant="primary" busy={busy} onClick={async () => {

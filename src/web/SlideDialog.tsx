@@ -38,7 +38,7 @@ export function SlideDialog({ onSaved, onClose }: { onSaved: () => void; onClose
         element,
         template,
         { title, subtitle, note, accent },
-        { name: me.data?.tenant.name ?? 'AdCast', color: me.data?.tenant.brandColor ?? '#0f766e' },
+        { name: me.data?.tenant.name ?? 'Castora', color: me.data?.tenant.brandColor ?? '#1248FF' },
       )
     draw()
     // The webfont may arrive after the first paint; redraw once it is ready.

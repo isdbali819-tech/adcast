@@ -41,8 +41,8 @@ export function StoragePanel({ owner, request, managed = false }: { owner: strin
   })
   return (
     <>
-      <PageHeader title={managed ? "Penyimpanan AdCast" : "Storage Manager"}
-        lead={managed ? "Hubungkan Drive yang dikelola AdCast untuk penyimpanan video tenant." : "Hubungkan Drive milik tenant ini untuk menyimpan video. Kuota Drive juga mencakup Gmail dan Google Photos."}
+      <PageHeader title={managed ? "Penyimpanan Castora" : "Storage Manager"}
+        lead={managed ? "Hubungkan Drive yang dikelola Castora untuk penyimpanan video tenant." : "Hubungkan Drive milik tenant ini untuk menyimpan video. Kuota Drive juga mencakup Gmail dan Google Photos."}
         action={<Button variant="primary" busy={busy} onClick={() => connect()}>+ Hubungkan Google Drive</Button>} />
       {result === 'ok' && <p role="status">Akun berhasil terhubung.</p>}
       {result === 'mismatch' && <p role="alert">Akun berbeda. Pilih akun Google yang sebelumnya terhubung.</p>}

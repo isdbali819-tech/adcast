@@ -87,7 +87,7 @@ export default function ScreenStats() {
             <h2 id="konten-layar" className="text-xl font-bold">
               Konten yang tayang di layar ini
             </h2>
-            <CsvButton report={report} devices={[device]} name={`adcast-${device.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${report.days}-hari`} />
+            <CsvButton report={report} devices={[device]} name={`castora-${device.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${report.days}-hari`} />
           </div>
           <div className="mt-3">
             {top.length ? (

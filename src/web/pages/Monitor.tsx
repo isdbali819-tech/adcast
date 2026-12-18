@@ -1,4 +1,4 @@
-import { Megaphone, Pause, Play, Send, Square, Tv, TriangleAlert } from 'lucide-react'
+import { Megaphone, Pause, Play, Send, Square, MonitorCheck, MonitorOff, Tv, CirclePlay, TriangleAlert } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { Target } from '../../shared/types'
@@ -124,17 +124,23 @@ export default function Monitor() {
         </p>
       )}
 
-      {all.length > 0 && <>
-        <div className="mb-4 grid grid-cols-2 gap-3">
-          <div className="app-card flex items-center gap-3">
-            <Tv className="size-5 shrink-0 text-ok" aria-hidden />
-            <p className="font-semibold"><span className="tabular-nums">{online}</span> Online</p>
-          </div>
-          <div className="app-card flex items-center gap-3">
-            <Tv className="size-5 shrink-0 text-muted" aria-hidden />
-            <p className="font-semibold"><span className="tabular-nums">{all.length - online}</span> Offline</p>
-          </div>
-        </div>
+      <div className="mb-7 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {[
+          { label: 'Total layar', value: all.length, Icon: Tv, color: '' },
+          { label: 'Online', value: online, Icon: MonitorCheck, color: 'text-ok' },
+          { label: 'Sedang tayang', value: count('playing'), Icon: CirclePlay, color: 'text-ok' },
+          { label: 'Perlu dicek', value: attention.length, Icon: MonitorOff, color: attention.length ? 'text-warn' : 'text-muted' },
+        ].map(({ label, value, Icon, color }) => (
+          <section key={label} className="castora-card rounded-lg border border-line bg-surface p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-muted">{label}</p>
+              <Icon className={`size-5 shrink-0 ${color || 'text-muted'}`} aria-hidden />
+            </div>
+            <p className={`mt-3 text-3xl font-bold tabular-nums ${color}`}>{value}</p>
+          </section>
+        ))}
+      </div>
+
         {attention.length > 0 && <section className="mb-6 grid gap-3">
           <h2 className="app-section-title">Perlu perhatian</h2>
           {attention.map((device) => <article key={device.id} className="app-card flex flex-wrap items-center gap-3">
@@ -147,7 +153,6 @@ export default function Monitor() {
             <Button small onClick={() => setOpenId(device.id)}>Lihat layar</Button>
           </article>)}
         </section>}
-      </>}
 
       {all.length === 0 ? (
         <Empty

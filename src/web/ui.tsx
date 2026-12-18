@@ -30,7 +30,7 @@ export function Button({ variant = 'plain', busy, small, className, children, di
       {...rest}
       disabled={disabled || busy}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+        'inline-flex items-center justify-center gap-2 castora-button rounded-xl font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55',
         small ? 'min-h-11 px-3 text-sm' : 'min-h-11 px-4 text-sm',
         variant === 'primary' && 'bg-brand text-on-brand hover:brightness-110',
         variant === 'plain' && 'border border-line bg-surface text-ink hover:bg-sunken',
@@ -45,7 +45,7 @@ export function Button({ variant = 'plain', busy, small, className, children, di
 }
 
 const control =
-  'min-h-11 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted/70 disabled:opacity-60'
+  'min-h-11 castora-control w-full rounded-xl border border-line bg-surface px-3 text-[0.95rem] text-ink placeholder:text-muted/70 disabled:opacity-60'
 
 export function SearchField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return <label className="relative block">
@@ -131,10 +131,10 @@ export function Modal({
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       className={cx(
-        'overflow-y-auto bg-surface p-0 text-ink shadow-xl',
+        'castora-dialog overflow-y-auto bg-surface p-0 text-ink shadow-xl',
         sheet
           ? 'fixed inset-x-0 bottom-0 top-auto m-0 max-h-[85dvh] w-full max-w-none rounded-t-xl border-x-0 border-b-0 border-t border-line pb-[env(safe-area-inset-bottom)]'
-          : cx('m-auto max-h-[92dvh] w-[calc(100vw-1.5rem)] rounded-lg border border-line', wide ? 'max-w-2xl' : 'max-w-md'),
+          : cx('m-auto max-h-[92dvh] w-[calc(100vw-1.5rem)] rounded-2xl border border-line', wide ? 'max-w-2xl' : 'max-w-md'),
       )}
     >
       <div className="sticky top-0 flex items-center justify-between gap-4 border-b border-line bg-surface px-5 py-3">
@@ -155,10 +155,10 @@ export function Modal({
 
 export function PageHeader({ title, lead, action }: { title: string; lead?: ReactNode; action?: ReactNode }) {
   return (
-    <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <header className="castora-page-header mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0">
-        <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">{title}</h1>
-        {lead && <p className="mt-1 max-w-2xl text-sm text-muted">{lead}</p>}
+        <h1 className="text-2xl font-bold tracking-tight sm:text-[2rem]">{title}</h1>
+        {lead && <p className="mt-1 max-w-2xl text-muted">{lead}</p>}
       </div>
       {action && <div className="flex w-full flex-wrap gap-2 sm:w-auto">{action}</div>}
     </header>
@@ -190,7 +190,7 @@ export function Failed({ error, retry }: { error: unknown; retry?: () => void })
 
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-line px-5 py-10 text-center">
+    <div className="castora-empty rounded-2xl border border-dashed border-line px-5 py-12 text-center bg-surface">
       <p className="text-lg font-semibold">{title}</p>
       {children && <p className="mx-auto mt-1 max-w-md text-muted">{children}</p>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}

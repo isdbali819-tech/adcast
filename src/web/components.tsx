@@ -40,7 +40,7 @@ export function ScreenTile({ device, media, onClick }: { device: Device; media?:
     <button
       type="button"
       onClick={onClick}
-      className="app-card group grid min-w-0 grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-3 text-left hover:bg-sunken"
+      className="app-card castora-card group grid min-w-0 grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-3 text-left hover:bg-sunken"
       aria-label={`${device.name}, ${STATE_LABEL[state]}`}
     >
       <div

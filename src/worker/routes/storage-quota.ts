@@ -51,7 +51,7 @@ app.put('/:id/managed-drive', async (c) => {
     const saved = await db.prepare(`INSERT INTO tenant_managed_drive (tenant, account)
       SELECT ?,id FROM storage_accounts WHERE id=? AND platform_managed=1 AND provider='gdrive'
       ON CONFLICT(tenant) DO UPDATE SET account=excluded.account`).bind(tenant, account).run()
-    if (!saved.meta.changes) throw fail(404, 'Akun penyimpanan AdCast tidak ditemukan')
+    if (!saved.meta.changes) throw fail(404, 'Akun penyimpanan Castora tidak ditemukan')
   }
   audit(c, 'storage.assignment_updated', { tenant, account })
   return c.json({ ok: true })

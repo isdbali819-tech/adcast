@@ -48,7 +48,7 @@ self.addEventListener('push', (event) => {
       .catch(() => [])
       .then((list) => {
         const latest = list[0]
-        return self.registration.showNotification(latest?.title ?? 'AdCast', {
+        return self.registration.showNotification(latest?.title ?? 'Castora', {
           body: latest?.body ?? 'Ada pembaruan status layar.',
           icon: '/icon.svg',
           tag: 'adcast-alert',

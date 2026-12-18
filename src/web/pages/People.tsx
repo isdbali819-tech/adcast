@@ -38,7 +38,7 @@ export default function People() {
         }
       />
 
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="castora-list divide-y divide-line">
         {users.data.map((u) => (
           <li key={u.id} className="grid gap-3 py-3 sm:grid-cols-[1fr_12rem_auto] sm:items-center">
             <div className="min-w-0">

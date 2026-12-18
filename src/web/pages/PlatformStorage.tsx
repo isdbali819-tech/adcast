@@ -83,7 +83,7 @@ export function PlatformStorage({ storage }: { storage: Usage }) {
         {accounts.data.map(account => <li key={account.id} className="grid gap-1 rounded-lg border border-line bg-surface p-4">
           <strong className="break-words">{account.label}</strong>
           <p className="text-sm">{statusLabels[account.status]} · {account.assignedTenants} tenant ditetapkan</p>
-          <p className="text-sm">Media AdCast {formatBytes(account.mediaBytes)}</p>
+          <p className="text-sm">Media Castora {formatBytes(account.mediaBytes)}</p>
           <p className="text-sm text-muted">
             {account.usedBytes === null ? 'Pemakaian Drive belum diketahui' : 'Pemakaian Drive ' + formatBytes(account.usedBytes)}
             {account.quotaBytes !== null && ' dari ' + formatBytes(account.quotaBytes)}
@@ -172,7 +172,7 @@ export function ManagedDriveAssignment({ current, endpoint }: { current: string 
     void run(() => api('PUT', endpoint, { account: selected || null }), 'Penyimpanan tenant disimpan')
   }}>
     <label className="grid gap-1 text-sm font-semibold">
-      Penyimpanan video yang dikelola AdCast
+      Penyimpanan video yang dikelola Castora
       <select value={selected} onChange={event => setSelected(event.target.value)}
         className="min-h-11 w-full rounded-md border border-line bg-surface px-3">
         <option value="">Gunakan pengaturan penyimpanan tenant</option>

@@ -42,7 +42,7 @@ export default function Player() {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY))
 
   useEffect(() => {
-    document.title = 'AdCast Player'
+    document.title = 'Castora Player'
     document.documentElement.dataset.theme = 'dark'
   }, [])
 
@@ -116,7 +116,7 @@ function Pairing({ onPaired }: { onPaired: (token: string) => void }) {
   }, [onPaired])
 
   return (
-    <div className="grid h-full place-items-center p-[4vw]">
+    <div className="castora-pairing grid h-full place-items-center p-[4vw]">
       <div className="flex flex-wrap items-center justify-center gap-[6vw]">
         {qr && (
           <img
@@ -127,12 +127,13 @@ function Pairing({ onPaired }: { onPaired: (token: string) => void }) {
           />
         )}
         <div className="max-w-[42vw]">
-          <p className="text-[2.2vw] font-semibold text-white/75">Hubungkan TV ini ke AdCast</p>
+          <img src="/brand/logo-dark.svg" alt="Castora" className="mb-[1.5vw] w-[20vw]" />
+          <p className="text-[2.2vw] font-semibold text-white/75">Hubungkan TV ini ke Castora</p>
           <p className="mt-[2vw] font-mono text-[7vw] leading-none font-bold tracking-[0.12em]" aria-live="polite">
             {code ?? '······'}
           </p>
           <p className="mt-[2vw] text-[1.8vw] text-white/75">
-            Pindai QR dengan kamera HP, atau buka dashboard AdCast, pilih menu Layar, tekan Hubungkan TV, lalu ketik kode
+            Pindai QR dengan kamera HP, atau buka dashboard Castora, pilih menu Layar, tekan Hubungkan TV, lalu ketik kode
             di atas.
           </p>
           {offline && <p className="mt-[2vw] text-[1.7vw] font-semibold text-amber-300">Tidak ada koneksi internet. Mencoba lagi.</p>}
@@ -619,7 +620,7 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
   }, [])
 
   const showNameOnTv = info?.tenant.showNameOnTv !== false
-  const brand = info?.tenant.brandColor ?? '#0f766e'
+  const brand = info?.tenant.brandColor ?? '#1248FF'
   const showVideo = view.item?.kind === 'file' && view.phase !== 'idle'
   const showYouTube = view.item?.kind === 'youtube' && view.phase !== 'idle'
   const rotation = info?.device.rotation ?? 0
@@ -709,7 +710,7 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
         <div className="absolute inset-0 grid place-items-center p-[5vw] text-center" style={{ background: brand, color: readableOn(brand) }}>
           <div>
             {info?.tenant.logoUrl && <img src={info.tenant.logoUrl} alt="" className="mx-auto mb-[2.5vw] h-[14vw] object-contain" />}
-            {showNameOnTv && <p className="text-[5vw] leading-tight font-bold">{info?.tenant.name ?? 'AdCast'}</p>}
+            {showNameOnTv && <p className="text-[5vw] leading-tight font-bold">{info?.tenant.name ?? 'Castora'}</p>}
             <p className="mt-[2vw] text-[3vw] font-semibold tabular-nums">{formatClock(now)}</p>
             <p className="mt-[1.5vw] text-[1.6vw]">
               {info?.device.name}
@@ -740,7 +741,7 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
             {info?.tenant.logoUrl && (
               <img src={info.tenant.logoUrl} alt="" className="mx-auto mb-[2.5vw] h-[12vw] object-contain" />
             )}
-            {showNameOnTv && <p className="text-[2.6vw] font-semibold">{info?.tenant.name ?? 'AdCast'}</p>}
+            {showNameOnTv && <p className="text-[2.6vw] font-semibold">{info?.tenant.name ?? 'Castora'}</p>}
             <p className="mt-[2vw] text-[7vw] leading-none font-bold">Tutup</p>
             <p className="mt-[2.5vw] text-[2.4vw]">{closed.text ?? `Kami buka lagi pukul ${closed.open}`}</p>
             <p className="mt-[2vw] text-[2vw] font-semibold tabular-nums">{formatClock(now)}</p>

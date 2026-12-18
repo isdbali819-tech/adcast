@@ -99,7 +99,7 @@ function NotFound() {
     <div className="py-16">
       <h1 className="text-2xl font-bold">Halaman tidak ditemukan</h1>
       <p className="mt-2 text-muted">
-        Alamat ini tidak ada di AdCast. <a className="font-semibold underline" href="/">Kembali ke halaman Pantau</a>.
+        Alamat ini tidak ada di Castora. <a className="font-semibold underline" href="/">Kembali ke halaman Pantau</a>.
       </p>
     </div>
   )

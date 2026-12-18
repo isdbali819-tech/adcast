@@ -73,7 +73,7 @@ export default function ActivityLog() {
         <Empty title="Belum ada aktivitas">Tindakan seperti mengirim tayangan atau menambah pengguna akan tercatat di sini.</Empty>
       ) : (
         <>
-          <ul className="divide-y divide-line border-y border-line">
+          <ul className="castora-list divide-y divide-line">
             {entries.map((e) => (
               <li key={e.id} className="grid gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[11rem_1fr]">
                 <time className="text-sm text-muted tabular-nums" dateTime={new Date(e.createdAt).toISOString()}>

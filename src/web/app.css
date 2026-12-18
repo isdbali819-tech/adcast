@@ -3,6 +3,9 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 @theme {
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 18px;
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -16,7 +19,7 @@
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-off: var(--off);
-  --color-screen: #12110f;
+  --color-screen: #10162c;
 }
 
 :root {
@@ -126,3 +129,75 @@ input[type='radio'] {
   .castora-auth-main { padding: 42px clamp(30px, 5vw, 86px); }
 }
 @media (max-width: 380px) { .castora-auth-main { padding-inline: 18px; } }
+
+/* Castora application design system — shared across tenant and platform routes. */
+:root {
+  --radius: 12px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 18px;
+  --castora-nav-bg: #E9EFFF;
+  --castora-nav-ink: #123BC8;
+  --castora-card-shadow: 0 2px 8px rgba(8, 13, 45, .045);
+  --castora-focus: #1248FF;
+}
+[data-theme='dark'] {
+  --castora-nav-bg: #253A75;
+  --castora-nav-ink: #C8D8FF;
+  --castora-card-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+  --castora-focus: #8EADFF;
+}
+:focus-visible { outline-color: var(--castora-focus); }
+.castora-auth-footer {
+  margin-top: 2.25rem; padding-top: .9rem; border-top: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: .5rem; font-size: .75rem; color: var(--muted);
+}
+.castora-admin-link {
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 44px;
+  padding: 0 .5rem; border-radius: 9px; font-weight: 600;
+  text-decoration: none; transition: background .15s, color .15s;
+}
+.castora-admin-link:hover, .castora-admin-link:focus-visible { color: var(--castora-nav-ink); background: var(--castora-nav-bg); }
+.castora-workspace { line-height: 1.55; }
+.castora-sidebar { scrollbar-width: thin; }
+.castora-tenant-card { background: var(--bg); }
+.castora-nav-link {
+  display: flex; align-items: center; gap: .75rem; min-height: 43px;
+  padding: .5rem .75rem; border-radius: 10px; font-size: .875rem; font-weight: 600;
+  color: var(--muted); transition: background .15s, color .15s;
+}
+.castora-nav-link:hover { color: var(--ink); background: var(--sunken); }
+.castora-nav-link[aria-current='page'], .castora-nav-active {
+  color: var(--castora-nav-ink); background: var(--castora-nav-bg);
+}
+.castora-account { margin-top: auto; padding-top: 1rem; }
+.castora-sidebar nav { margin-bottom: 1.5rem; }
+.castora-page-header { padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.castora-page-header h1 { letter-spacing: -.035em; line-height: 1.2; }
+.castora-button { letter-spacing: -.01em; }
+.castora-button:not(:disabled):active { transform: translateY(1px); }
+.castora-control { transition: border-color .15s, box-shadow .15s; }
+.castora-control:focus { border-color: var(--castora-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--castora-focus) 14%, transparent); }
+.castora-workspace :where(.rounded-lg, .rounded-xl, .rounded-2xl).border.bg-surface,
+.castora-card { box-shadow: var(--castora-card-shadow); }
+.castora-workspace table { border-collapse: separate; border-spacing: 0; }
+.castora-workspace thead { background: var(--sunken); color: var(--muted); font-size: .8rem; }
+.castora-workspace tbody tr:hover { background: color-mix(in srgb, var(--sunken) 35%, transparent); }
+.castora-empty { box-shadow: var(--castora-card-shadow); }
+.castora-dialog { border-radius: 18px; }
+.castora-pairing { background: radial-gradient(ellipse at 85% 10%, #25347c 0%, transparent 55%), radial-gradient(ellipse at 0% 100%, #2b154b 0%, transparent 60%), #080d2d; }
+@media (max-width: 1023px) {
+  .castora-page-header { padding-bottom: .85rem; }
+  .castora-dialog.rounded-t-xl { border-radius: 18px 18px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .castora-button, .castora-control, .castora-nav-link, .castora-admin-link { transition: none; }
+}
+
+.castora-list { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--castora-card-shadow); }
+.castora-list > li { padding-inline: 1rem; }
+.castora-list > li:first-child { border-radius: 15px 15px 0 0; }
+.castora-list > li:last-child { border-radius: 0 0 15px 15px; }
+.castora-list > li:hover { background: color-mix(in srgb, var(--sunken) 28%, transparent); }
+.castora-workspace :where(button, a, input, select, textarea) { -webkit-tap-highlight-color: transparent; }

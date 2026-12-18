@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Eye, EyeOff, KeyRound } from 'lucide-react'
+import { Eye, EyeOff, ShieldCheck, ArrowUpRight } from 'lucide-react'
 import { AuthLayout, CastoraLogo } from '../Brand'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
@@ -60,15 +60,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   return (
     <AuthLayout>
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <CastoraLogo className="w-[190px]" />
-        {step === 'form' && mode === 'login' && (
-          <Link to="/admin/masuk" aria-label="Masuk sebagai Super Admin" title="Masuk sebagai Super Admin"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-sunken hover:text-ink focus-visible:ring-2 focus-visible:ring-brand">
-            <KeyRound className="size-4" aria-hidden="true" />
-          </Link>
-        )}
-      </div>
+      <CastoraLogo className="w-[190px]" />
       <h1 className="mt-9 text-[2rem] leading-tight font-bold tracking-tight">
         {step === '2fa' ? 'Verifikasi dua langkah' : mode === 'login' ? 'Selamat datang kembali!' : 'Daftarkan usaha Anda'}
       </h1>
@@ -144,6 +136,16 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             {mode === 'login' ? 'Daftarkan usaha Anda' : 'Masuk di sini'}
           </Link>
         </p>
+      )}
+      {step === 'form' && mode === 'login' && (
+        <footer className="castora-auth-footer">
+          <span>© {new Date().getFullYear()} Castora</span>
+          <Link to="/admin/masuk" aria-label="Masuk sebagai Super Admin" className="castora-admin-link">
+            <ShieldCheck className="size-4" aria-hidden="true" />
+            <span>Portal admin</span>
+            <ArrowUpRight className="size-3" aria-hidden="true" />
+          </Link>
+        </footer>
       )}
     </AuthLayout>
   )

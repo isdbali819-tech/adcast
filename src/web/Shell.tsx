@@ -61,6 +61,10 @@ export function Shell() {
     root.setProperty('--brand', me.data.tenant.brandColor)
     root.setProperty('--on-brand', readableOn(me.data.tenant.brandColor))
     document.title = `${me.data.tenant.name} · Castora`
+    return () => {
+      root.removeProperty('--brand')
+      root.removeProperty('--on-brand')
+    }
   }, [me.data])
 
   if (me.isPending) {
@@ -84,6 +88,10 @@ export function Shell() {
   )
   const primary = items.filter((item) => item.primary).slice(0, MOBILE_SLOTS)
   const rest = items.filter((item) => !primary.includes(item))
+  const sections = [
+    { label: 'Ruang kerja', items: items.filter(item => ['/', '/video', '/playlist', '/jadwal', '/layar', '/statistik'].includes(item.to)) },
+    { label: 'Kelola usaha', items: items.filter(item => !['/', '/video', '/playlist', '/jadwal', '/layar', '/statistik'].includes(item.to)) },
+  ]
   const onRestPage = rest.some((item) =>
     item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to),
   )
@@ -96,40 +104,36 @@ export function Shell() {
   const endsSoon = planExpiresAt !== null && planExpiresAt - Date.now() < 7 * DAY && location.pathname !== '/paket'
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg px-4 py-2 lg:hidden">
+    <div className="castora-workspace min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface px-4 py-2 lg:hidden">
         <Brand me={me.data} />
         <img src="/icon.svg" alt="Castora" className="size-8 shrink-0" />
       </header>
 
-      <aside className="hidden border-line bg-bg lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:border-r lg:px-3 lg:py-5">
-        <div className="mb-5 hidden px-2 lg:block">
-          <CastoraLogo className="w-[170px] mb-4" />
-          <div className="border-t border-line pt-4"><Brand me={me.data} /></div>
+      <aside className="castora-sidebar hidden border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:border-r lg:px-4 lg:py-6">
+        <div className="mb-7 hidden px-2 lg:block">
+          <CastoraLogo className="w-[178px] mb-5" />
+          <div className="castora-tenant-card border border-line rounded-xl p-3"><Brand me={me.data} /></div>
         </div>
-        <nav aria-label="Menu utama" className="grid gap-1">
-          {items.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                cx(
-                  'flex min-h-11 items-center gap-3 rounded-md px-3 font-semibold',
-                  isActive ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken hover:text-ink',
-                )
-              }
-            >
-              <Icon className="size-5 shrink-0" aria-hidden />
-              {label}
-            </NavLink>
+        <nav aria-label="Menu utama" className="grid gap-6">
+          {sections.filter(section => section.items.length).map(section => (
+            <div key={section.label} className="grid gap-1">
+              <p className="px-3 pb-1 text-xs font-semibold text-muted">{section.label}</p>
+              {section.items.map(({ to, label, icon: Icon }) => (
+                <NavLink key={to} to={to} end={to === '/'}
+                  className="castora-nav-link">
+                  <Icon className="size-[19px] shrink-0" aria-hidden />
+                  {label}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         <Account me={me.data} />
       </aside>
 
       <main className="min-w-0 px-4 pt-6 pb-[calc(4.5rem_+_env(safe-area-inset-bottom))] sm:px-8 lg:py-8">
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-7xl">
           {endsSoon && (
             <p role="status" className="mb-6 rounded-md border border-warn/50 bg-surface px-4 py-3">
               {me.data.tenant.plan === 'trial' ? 'Masa coba' : `Paket ${limits.label}`} berakhir {formatDate(planExpiresAt)}.
@@ -147,7 +151,7 @@ export function Shell() {
 
       <nav
         aria-label="Menu utama"
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-bg pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {primary.map((item) => (
           <Tab key={item.to} item={item} />
@@ -179,7 +183,7 @@ export function Shell() {
                 className={({ isActive }) =>
                   cx(
                     'flex min-h-12 items-center gap-3 rounded-md px-3 font-semibold',
-                    isActive ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken hover:text-ink',
+                    isActive ? 'castora-nav-active' : 'text-muted hover:bg-sunken hover:text-ink',
                   )
                 }
               >
@@ -220,7 +224,7 @@ function TabIcon({ active, children }: { active: boolean; children: ReactNode })
     <span
       className={cx(
         'grid h-7 w-10 place-items-center rounded-full transition-colors',
-        active ? 'bg-brand text-on-brand' : 'text-muted',
+        active ? 'castora-nav-active' : 'text-muted',
       )}
     >
       {children}
@@ -269,7 +273,7 @@ function Account({ me }: { me: Me }) {
   }
 
   return (
-    <div className="mt-auto grid gap-1 border-t border-line pt-4">
+    <div className="castora-account mt-auto grid gap-1 border-t border-line pt-4">
       {me.tenants.length > 1 && (
         <label className="mb-2 grid gap-1 px-2 text-sm font-semibold">
           Usaha aktif

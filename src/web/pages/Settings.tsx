@@ -19,7 +19,7 @@ export default function Settings() {
           dengan nama usaha yang sebenarnya di bawah ini, lalu hubungkan TV pertama lewat menu Layar.
         </p>
       )}
-      <div className="grid max-w-2xl gap-10">
+      <div className="grid max-w-3xl gap-5">
         {can(me.data, 'settings') && <Business me={me.data} />}
         <Alerts me={me.data} />
         <TwoFactor me={me.data} />
@@ -31,7 +31,7 @@ export default function Settings() {
 
 function Section({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
   return (
-    <section className="grid gap-4 border-t border-line pt-6 first:border-t-0 first:pt-0">
+    <section className="castora-card grid gap-4 rounded-lg border border-line bg-surface p-5 sm:p-6">
       <div>
         <h2 className="text-xl font-bold">{title}</h2>
         {lead && <p className="mt-1 text-muted">{lead}</p>}

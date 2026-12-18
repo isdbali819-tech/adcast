@@ -1,4 +1,4 @@
-import { Megaphone, Pause, Play, Send, Square } from 'lucide-react'
+import { Megaphone, Pause, Play, Send, Square, MonitorCheck, MonitorOff, Tv, CirclePlay } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { Target } from '../../shared/types'
@@ -129,6 +129,23 @@ export default function Monitor() {
           <span className="font-semibold">{latestNotice.title}</span> ({formatAgo(latestNotice.createdAt)}): {latestNotice.body}
         </p>
       )}
+
+      <div className="mb-7 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {[
+          { label: 'Total layar', value: all.length, Icon: Tv, color: '' },
+          { label: 'Online', value: online, Icon: MonitorCheck, color: 'text-ok' },
+          { label: 'Sedang tayang', value: count('playing'), Icon: CirclePlay, color: 'text-ok' },
+          { label: 'Perlu dicek', value: troubled, Icon: MonitorOff, color: troubled ? 'text-warn' : 'text-muted' },
+        ].map(({ label, value, Icon, color }) => (
+          <section key={label} className="castora-card rounded-lg border border-line bg-surface p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-muted">{label}</p>
+              <Icon className={`size-5 shrink-0 ${color || 'text-muted'}`} aria-hidden />
+            </div>
+            <p className={`mt-3 text-3xl font-bold tabular-nums ${color}`}>{value}</p>
+          </section>
+        ))}
+      </div>
 
       {all.length === 0 ? (
         <Empty

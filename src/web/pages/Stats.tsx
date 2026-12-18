@@ -44,7 +44,7 @@ export default function Stats() {
             <h2 id="per-layar" className="text-xl font-bold">
               Per layar
             </h2>
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 castora-card rounded-lg border border-line bg-surface p-3 overflow-x-auto">
               <table className="w-full min-w-[34rem] text-left">
                 <thead className="border-b border-line text-sm text-muted">
                   <tr>
@@ -80,7 +80,7 @@ export default function Stats() {
               <h2 id="konten" className="text-xl font-bold">
                 Konten di semua layar
               </h2>
-              <CsvButton report={report} devices={devices.data} name={`adcast-laporan-tayang-${report.days}-hari`} />
+              <CsvButton report={report} devices={devices.data} name={`castora-laporan-tayang-${report.days}-hari`} />
             </div>
             <div className="mt-3">
               {top.length ? (

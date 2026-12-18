@@ -120,7 +120,7 @@ export default function Plans() {
               return (
                 <article
                   key={id}
-                  className={cx('flex flex-col rounded-lg border bg-surface p-5', current ? 'border-ink' : 'border-line')}
+                  className={cx('castora-card flex flex-col rounded-lg border bg-surface p-5', current ? 'border-brand ring-1 ring-brand' : 'border-line')}
                 >
                   <div className="flex items-baseline justify-between gap-3">
                     <h3 className="text-lg font-bold">{rules.label}</h3>

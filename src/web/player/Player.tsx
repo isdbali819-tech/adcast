@@ -116,7 +116,7 @@ function Pairing({ onPaired }: { onPaired: (token: string) => void }) {
   }, [onPaired])
 
   return (
-    <div className="grid h-full place-items-center p-[4vw]">
+    <div className="castora-pairing grid h-full place-items-center p-[4vw]">
       <div className="flex flex-wrap items-center justify-center gap-[6vw]">
         {qr && (
           <img
@@ -589,7 +589,7 @@ function Screen({ token, onRevoked }: { token: string; onRevoked: () => void }) 
     }
   }, [])
 
-  const brand = info?.tenant.brandColor ?? '#0f766e'
+  const brand = info?.tenant.brandColor ?? '#1248FF'
   const showVideo = view.item?.kind === 'file' && view.phase !== 'idle'
   const showYouTube = view.item?.kind === 'youtube' && view.phase !== 'idle'
   const rotation = info?.device.rotation ?? 0

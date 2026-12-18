@@ -319,4 +319,11 @@ app.get('/orders', async (c) => {
 app.post('/orders/:id/confirm', async (c) => confirmPlatformOrder(c, c.req.param('id'), await portalUser(c)))
 app.post('/orders/:id/reject', async (c) => rejectPlatformOrder(c, c.req.param('id'), await portalUser(c)))
 
+app.get('/midtrans/orders', async c => {
+  await portalUser(c)
+  if(c.env.MIDTRANS_ENABLED!=='true') return c.json({enabled:false,orders:[]})
+  const {results}=await c.env.DB.prepare(`SELECT o.id,t.name AS tenantName,o.plan,o.months,o.amount,o.status,o.provider_status AS providerStatus,o.created_at AS createdAt,o.activated_at AS activatedAt FROM midtrans_orders o JOIN tenants t ON t.id=o.tenant_id ORDER BY o.created_at DESC LIMIT 100`).all()
+  return c.json({enabled:true,orders:results})
+})
+
 export default app

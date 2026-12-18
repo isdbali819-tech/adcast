@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import qrcode from 'qrcode-generator'
 import { useMemo, useState } from 'react'
 import {
@@ -42,6 +43,25 @@ export default function Plans() {
   const billing = useBilling()
   const { run, busy } = useAction()
   const [months, setMonths] = useState<number>(PERIODS[0].months)
+
+  const gateway = useQuery({queryKey:['midtrans-orders'],queryFn:()=>api<{enabled:boolean;orders:{id:string;plan:PaidPlan;months:number;amount:number;status:string}[]}>('GET','/api/billing/midtrans/orders'),refetchInterval:15000,retry:false})
+  const [checkoutError,setCheckoutError] = useState('')
+  const [checkoutBusy,setCheckoutBusy] = useState(false)
+  const checkout = async (plan:PaidPlan) => {
+    if(checkoutBusy) return
+    setCheckoutBusy(true)
+    setCheckoutError('')
+    try {
+      const key = 'midtrans-request:'+me.data?.tenant.id+':'+plan+':'+months
+      const requestId = sessionStorage.getItem(key) ?? crypto.randomUUID()
+      sessionStorage.setItem(key,requestId)
+      const result = await api<{redirectUrl:string}>('POST','/api/billing/midtrans/checkout',{plan,months,requestId})
+      const url = new URL(result.redirectUrl)
+      if(url.origin!=='https://app.sandbox.midtrans.com') throw new Error('Alamat pembayaran tidak valid')
+      location.assign(url.href)
+    } catch(e) { setCheckoutError(e instanceof Error?e.message:'Pembayaran gagal') }
+    finally {setCheckoutBusy(false)}
+  }
 
   if (billing.isPending || me.isPending) return <Loading what="paket" />
   if (billing.error || me.error) return <Failed error={billing.error ?? me.error} retry={() => billing.refetch()} />
@@ -160,6 +180,7 @@ export default function Plans() {
                       {current ? `Perpanjang ${period.label}` : `Pilih ${rules.label}`}
                     </Button>
                   )}
+                  {paid && mayBuy && gateway.data?.enabled && <Button className="mt-2" busy={checkoutBusy} disabled={waiting || checkoutBusy} onClick={()=>void checkout(paid)}>Bayar via Midtrans (Sandbox)</Button>}
                 </article>
               )
             })}
@@ -177,6 +198,8 @@ export default function Plans() {
           </p>
         </section>
 
+        {checkoutError && <p role="alert" className="text-bad">{checkoutError}</p>}
+        {!!gateway.data?.orders.length && <section><h2 className="text-xl font-bold">Riwayat Midtrans</h2><ul className="mt-3 divide-y divide-line">{gateway.data.orders.map(o=><li key={o.id} className="flex justify-between py-3"><span>{PLANS[o.plan].label} · {o.months} bulan</span><span>{formatRupiah(o.amount)} · {o.status}</span></li>)}</ul></section>}
         {data.orders.length > 0 && <History orders={data.orders} />}
       </div>
     </>

@@ -25,6 +25,9 @@ export type Bindings = {
   GOOGLE_API_KEY?: string
   DROPBOX_APP_KEY?: string
   ONEDRIVE_CLIENT_ID?: string
+  MIDTRANS_ENABLED?: string
+  MIDTRANS_SERVER_KEY?: string
+  MIDTRANS_SIGNATURE_SECRET_KEY?: string
   QRIS_PAYLOAD?: string
   ADMIN_EMAILS?: string
 }

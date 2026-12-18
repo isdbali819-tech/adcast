@@ -88,6 +88,7 @@ export function PaymentOrders({ endpoint, email, tenant }: { endpoint: string; e
           })}
         </ul>
       )}
+      {endpoint === '/api/platform/portal/orders' && !tenant && <MidtransLedger />}
       {rejecting && <RejectDialog endpoint={endpoint} order={rejecting} onClose={() => setRejecting(null)} />}
     </>
   )
@@ -117,4 +118,15 @@ function RejectDialog({ endpoint, order, onClose }: { endpoint: string; order: A
       </form>
     </Modal>
   )
+}
+
+function MidtransLedger() {
+  const query=useQuery({queryKey:['platform-portal','midtrans-orders'],queryFn:()=>api<{enabled:boolean;orders:{id:string;tenantName:string;plan:keyof typeof PLANS;months:number;amount:number;status:string;providerStatus:string|null;createdAt:number;activatedAt:number|null}[]}>('GET','/api/platform/portal/midtrans/orders'),refetchInterval:15000})
+  if(query.isPending) return <Loading what="transaksi Midtrans" />
+  if(query.error) return <Failed error={query.error} retry={()=>query.refetch()} />
+  if(!query.data.enabled) return null
+  return <section className="mt-6 grid gap-3"><h2 className="text-xl font-bold">Midtrans Sandbox</h2>
+    <p className="text-sm text-muted">Pembayaran otomatis · 100 transaksi terbaru</p>
+    {query.data.orders.length===0 ? <p>Belum ada transaksi.</p> : <ul className="divide-y divide-line border-y border-line">{query.data.orders.map(o=><li key={o.id} className="flex flex-wrap justify-between gap-3 py-3"><div><strong>{o.tenantName}</strong><p>{PLANS[o.plan].label} · {o.months} bulan</p><p className="text-sm text-muted">{formatDateTime(o.createdAt)} · {o.id}</p></div><div className="text-right"><strong>{formatRupiah(o.amount)}</strong><p>{o.status} {o.providerStatus ?? ''}</p>{o.activatedAt!==null && <p className="text-sm text-muted">Aktif {formatDateTime(o.activatedAt)}</p>}</div></li>)}</ul>}
+  </section>
 }

@@ -9,7 +9,7 @@ import admin from './routes/admin'
 import { storageRoutes } from './routes/storage'
 import announcements from './routes/announcements'
 import auth from './routes/auth'
-import billing from './routes/billing'
+import billing, { midtransWebhook } from './routes/billing'
 import content from './routes/content'
 import devices from './routes/devices'
 import media from './routes/media'
@@ -33,6 +33,7 @@ app.use('/api/*', csrf())
 app.route('/api/ws', dashboardWs)
 app.route('/api/auth', auth)
 app.route('/api/media', media)
+app.route('/api/billing/midtrans/notification', midtransWebhook)
 app.route('/api/billing', billing)
 app.route('/api/storage', storageRoutes('production'))
 app.route('/api/platform/storage-quotas', storageQuota)

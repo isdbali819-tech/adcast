@@ -9,7 +9,7 @@ export async function tenantPlan(db: D1Database, tenantId: string, now = Date.no
     .bind(tenantId)
     .first<{ plan: string; plan_expires_at: number | null; limit_bytes: number | null }>()
   const id = effectivePlan(row?.plan ?? 'free', row?.plan_expires_at ?? null, now)
-  return { id, storageOverride: row?.limit_bytes ?? null, rules: row?.limit_bytes == null ? PLANS[id] : { ...PLANS[id], maxStorage: row.limit_bytes }, expiresAt: id === 'free' ? null : (row?.plan_expires_at ?? null) }
+  return { id, storageOverride: row?.limit_bytes ?? null, rules: row?.limit_bytes == null ? PLANS[id] : { ...PLANS[id], maxStorage: PLANS[id].maxStorage + row.limit_bytes }, expiresAt: id === 'free' ? null : (row?.plan_expires_at ?? null) }
 }
 
 const COUNTED = {

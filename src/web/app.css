@@ -111,26 +111,30 @@ input[type='radio'] {
   background: var(--surface);
 }
 .castora-auth-main { display: flex; align-items: center; padding: 2rem 1.5rem; min-width: 0; }
-.castora-auth-form { width: 100%; max-width: 420px; margin-inline: auto; }
+.castora-auth-form { width: 100%; max-width: 448px; margin-inline: auto; }
+.castora-auth-brand { display: block; width: clamp(190px, 16vw, 218px); }
+.castora-auth-title { margin-top: 32px; font-size: clamp(1.75rem, 2.45vw, 2.15rem); line-height: 1.18; font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
+.castora-auth-description { margin-top: 8px; font-size: .975rem; line-height: 1.6; color: var(--muted); }
+.castora-auth-fields { margin-top: 28px; }
 .castora-auth-form input { min-height: 52px; border-radius: 12px; }
 .castora-auth-form button[type="submit"] { min-height: 52px; border-radius: 12px; }
 .castora-auth-hero {
   position: relative; display: none; flex-direction: column; justify-content: center;
-  gap: clamp(22px, 3vw, 36px); padding: clamp(30px, 5vw, 78px);
+  padding: clamp(32px, 4.1vw, 72px);
   overflow: hidden; background: #080D2D; color: white;
   background-image: radial-gradient(ellipse at 100% 0%, #25347c 0%, transparent 55%),
     radial-gradient(ellipse at 0% 100%, #2b154b 0%, transparent 55%);
 }
-.castora-hero-logo { width: min(100%, 238px); height: auto; }
+.castora-hero-content { display: grid; gap: clamp(24px, 2.3vw, 36px); width: 100%; max-width: 780px; margin-inline: auto; }
 .castora-hero-image {
-  aspect-ratio: 3 / 2; width: 100%; max-width: 680px; border-radius: 22px;
+  aspect-ratio: 1.9; width: 100%; min-height: 0; border-radius: 22px;
   background: linear-gradient(135deg, #101a3c, #213879);
   background-image: url('/brand/login-hero.webp'); background-position: center; background-size: cover;
   border: 1px solid #ffffff25; box-shadow: 0 22px 65px #0006;
 }
-.castora-hero-copy { max-width: 640px; }
-.castora-hero-copy h2 { font-size: clamp(2rem, 4.1vw, 4.2rem); line-height: 1.04; letter-spacing: -0.045em; font-weight: 700; }
-.castora-hero-copy p { margin-top: 15px; color: #b7c3da; max-width: 400px; font-size: clamp(.95rem, 1.2vw, 1.13rem); line-height: 1.65; }
+.castora-hero-copy { max-width: 680px; }
+.castora-hero-copy h2 { font-size: clamp(2.5rem, 3.85vw, 4.2rem); line-height: 1.08; letter-spacing: -0.045em; font-weight: 700; }
+.castora-hero-copy p { margin-top: 12px; color: #b7c3da; max-width: 560px; font-size: clamp(1rem, 1.2vw, 1.16rem); line-height: 1.58; text-wrap: pretty; }
 .castora-auth-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .875rem; }
 .castora-auth-divider::before, .castora-auth-divider::after { content: ""; height: 1px; flex: 1; background: var(--line); }
 .castora-google-button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; border: 1px solid var(--line); border-radius: 12px; font-weight: 600; padding-inline: 12px; }
@@ -140,7 +144,7 @@ input[type='radio'] {
 @media (min-width: 1024px) {
   .castora-auth { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); }
   .castora-auth-hero { display: flex; }
-  .castora-auth-main { padding: 42px clamp(30px, 5vw, 86px); }
+  .castora-auth-main { padding: 36px clamp(34px, 5vw, 86px); }
 }
 @media (max-width: 380px) { .castora-auth-main { padding-inline: 18px; } }
 
@@ -218,11 +222,13 @@ input[type='radio'] {
 
 /* A short laptop viewport must not push the admin entrance below the fold. */
 @media (min-width: 1024px) and (max-height: 820px) {
-  .castora-auth-hero { gap: clamp(14px, 2.7dvh, 24px); padding-block: 26px; }
-  .castora-hero-logo { width: min(100%, 218px); }
-  .castora-hero-image { max-height: 41dvh; }
-  .castora-hero-copy h2 { font-size: clamp(2.1rem, 6.7dvh, 3.4rem); }
-  .castora-hero-copy p { margin-top: 8px; font-size: .95rem; line-height: 1.5; }
+  .castora-auth-hero { padding-block: 28px; }
+  .castora-hero-content { gap: clamp(18px, 3.5dvh, 28px); }
+  .castora-hero-image { max-height: 53dvh; }
+  .castora-hero-copy h2 { font-size: clamp(2.25rem, min(3.85vw, 7.8dvh), 3.6rem); }
+  .castora-hero-copy p { margin-top: 10px; font-size: .98rem; line-height: 1.55; }
+  .castora-auth-title { margin-top: 26px; }
+  .castora-auth-fields { margin-top: 24px; }
   .castora-auth-main { padding-block: 24px; }
   .castora-auth-footer { margin-top: 1.4rem; padding-top: .5rem; }
 }

@@ -30,7 +30,7 @@ type Detail = {
   storage: { r2Bytes: number; driveBytes: number }
 }
 
-export const allowance = (tenant: Tenant) => tenant.overrideBytes ?? tenant.planBytes
+export const allowance = (tenant: Tenant) => tenant.planBytes + (tenant.overrideBytes ?? 0)
 
 export function PlatformTenants({ forStorage = false }: { forStorage?: boolean }) {
   const [search, setSearch] = useState('')

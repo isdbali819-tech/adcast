@@ -157,7 +157,7 @@ export type AdminOrder = Order & { tenantName: string; createdByName: string | n
 
 const get = <T,>(path: string) => () => api<T>('GET', path)
 
-export const useMe = () => useQuery({ queryKey: ['me'], queryFn: get<Me>('/api/auth/me'), retry: false, staleTime: 60_000 })
+export const useMe = () => useQuery({ queryKey: ['me'], queryFn: get<Me>('/api/auth/me'), retry: false, staleTime: 60_000, refetchInterval: 30_000 })
 export const useAuthConfig = () =>
   useQuery({ queryKey: ['auth-config'], queryFn: get<{ google: boolean; signup?: boolean }>('/api/auth/config'), staleTime: 60_000 })
 export const useBranches = () => useQuery({ queryKey: ['branches'], queryFn: get<Branch[]>('/api/branches') })

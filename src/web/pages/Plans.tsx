@@ -184,7 +184,7 @@ export default function Plans() {
 }
 
 function UsageList({ rules, usage }: { rules: PlanRules; usage: Usage }) {
-  const rows = ROWS.filter((row) => rules[row.key] < UNLIMITED && (row.key !== 'maxStorage' || rules.maxStorage > 0))
+  const rows = ROWS.filter((row) => row.key === 'maxStorage' ? rules.maxStorage > 0 : rules[row.key] < UNLIMITED)
   return (
     <dl className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
       {rows.map((row) => {

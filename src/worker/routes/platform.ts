@@ -232,7 +232,7 @@ app.get('/tenants/:id/media-storage', async (c) => {
 app.get('/storage/quota-summary', async (c) => {
   await portalUser(c)
   const totals = await c.env.DB.prepare(`SELECT COUNT(*) AS tenants,
-    COALESCE(SUM(COALESCE(l.limit_bytes,${storagePlanLimit})),0) AS allocatedBytes,
+    COALESCE(SUM((COALESCE(l.limit_bytes,0)+(${storagePlanLimit}))),0) AS allocatedBytes,
     (SELECT COALESCE(SUM(size),0) FROM media) AS usedBytes
     FROM tenants t LEFT JOIN tenant_storage_limits l ON l.tenant_id=t.id`).bind(Date.now()).first()
   return c.json(totals)
@@ -283,7 +283,7 @@ app.get('/attention', async (c) => {
   const db = c.env.DB
   const [tenants, drives, payments] = await Promise.all([
     db.prepare(`WITH usage AS (
-      SELECT t.id,t.name,COALESCE(l.limit_bytes,${storagePlanLimit}) AS limitBytes,
+      SELECT t.id,t.name,(COALESCE(l.limit_bytes,0)+(${storagePlanLimit})) AS limitBytes,
         (SELECT COALESCE(SUM(size),0) FROM media WHERE tenant_id=t.id) AS usedBytes
       FROM tenants t LEFT JOIN tenant_storage_limits l ON l.tenant_id=t.id
     )

@@ -252,7 +252,7 @@ function Payment({ order, merchant, mayBuy }: { order: NonNullable<Billing['open
         </h2>
         <p className="mt-1 max-w-2xl text-muted">
           {title}, {formatRupiah(order.amount)}. Anda menandainya sudah dibayar pada {formatDateTime(order.claimedAt)}. Tim
-          AdCast mencocokkannya dengan mutasi secara manual. Paket aktif begitu dikonfirmasi, dan kabarnya muncul di
+          Castora mencocokkannya dengan mutasi secara manual. Paket aktif begitu dikonfirmasi, dan kabarnya muncul di
           halaman Pantau.
         </p>
       </section>

@@ -25,6 +25,7 @@ import { api, ApiError, useMe, type Me } from './lib/api'
 import { peekPairCode } from './lib/pairing'
 import { DAY } from '../shared/plans'
 import { formatDate, readableOn } from './lib/format'
+import { CastoraLogo } from './Brand'
 import { cx, Failed, Loading, Modal } from './ui'
 
 type NavItem = { to: string; label: string; icon: LucideIcon; needs?: Permission; platform?: boolean; primary?: boolean }
@@ -59,7 +60,7 @@ export function Shell() {
     const root = document.documentElement.style
     root.setProperty('--brand', me.data.tenant.brandColor)
     root.setProperty('--on-brand', readableOn(me.data.tenant.brandColor))
-    document.title = `${me.data.tenant.name} · AdCast`
+    document.title = `${me.data.tenant.name} · Castora`
   }, [me.data])
 
   if (me.isPending) {
@@ -98,11 +99,13 @@ export function Shell() {
     <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg px-4 py-2 lg:hidden">
         <Brand me={me.data} />
+        <img src="/icon.svg" alt="Castora" className="size-8 shrink-0" />
       </header>
 
       <aside className="hidden border-line bg-bg lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:border-r lg:px-3 lg:py-5">
-        <div className="mb-6 hidden px-2 lg:block">
-          <Brand me={me.data} />
+        <div className="mb-5 hidden px-2 lg:block">
+          <CastoraLogo className="w-[170px] mb-4" />
+          <div className="border-t border-line pt-4"><Brand me={me.data} /></div>
         </div>
         <nav aria-label="Menu utama" className="grid gap-1">
           {items.map(({ to, label, icon: Icon }) => (

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { KeyRound } from 'lucide-react'
+import { Eye, EyeOff, KeyRound } from 'lucide-react'
+import { AuthLayout, CastoraLogo } from '../Brand'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { api, useAuthConfig } from '../lib/api'
@@ -19,7 +20,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const config = useAuthConfig()
 
   const [step, setStep] = useState<'form' | '2fa'>(params.get('langkah') === '2fa' ? '2fa' : 'form')
-  const [withEmail, setWithEmail] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(OAUTH_ERRORS[params.get('error') ?? ''] ?? null)
 
@@ -53,128 +54,98 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   }
 
   const google = config.data?.google === true
-  const showEmailForm = step === 'form' && (withEmail || !google)
 
-  const signupAllowed = config.data?.signup !== false
-  if (mode === 'register' && !signupAllowed) return <Navigate to="/masuk" replace />
+  const signupAllowed = config.data?.signup === true
+  if (mode === 'register' && config.data?.signup === false) return <Navigate to="/masuk" replace />
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1fr_1.1fr]">
-      <main className="flex items-center px-5 py-10 sm:px-10">
-        <div className="mx-auto w-full max-w-sm">
-          <div className="flex min-h-11 items-center justify-between">
-            <p className="text-lg font-bold">AdCast</p>
-            {step === 'form' && mode === 'login' && (
-              <Link to="/admin/masuk" aria-label="Masuk sebagai Super Admin" title="Masuk sebagai Super Admin"
-                className="inline-flex size-11 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-ink focus-visible:ring-2 focus-visible:ring-brand">
-                <KeyRound className="size-4" aria-hidden="true" />
-              </Link>
-            )}
-          </div>
-          <h1 className="mt-8 text-3xl font-bold tracking-tight">
-            {step === '2fa' ? 'Verifikasi dua langkah' : mode === 'login' ? 'Masuk ke dashboard' : 'Daftarkan usaha Anda'}
-          </h1>
-          <p className="mt-2 text-muted">
-            {step === '2fa'
-              ? 'Buka aplikasi autentikator di HP Anda, lalu masukkan 6 digit kodenya.'
-              : mode === 'login'
-                ? 'Kelola tayangan semua TV Anda dari satu tempat.'
-                : 'Satu akun untuk mengatur tayangan di semua TV kantor, toko, atau cabang.'}
-          </p>
+    <AuthLayout>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <CastoraLogo className="w-[190px]" />
+        {step === 'form' && mode === 'login' && (
+          <Link to="/admin/masuk" aria-label="Masuk sebagai Super Admin" title="Masuk sebagai Super Admin"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-sunken hover:text-ink focus-visible:ring-2 focus-visible:ring-brand">
+            <KeyRound className="size-4" aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+      <h1 className="mt-9 text-[2rem] leading-tight font-bold tracking-tight">
+        {step === '2fa' ? 'Verifikasi dua langkah' : mode === 'login' ? 'Selamat datang kembali!' : 'Daftarkan usaha Anda'}
+      </h1>
+      <p className="mt-2 text-muted">
+        {step === '2fa'
+          ? 'Buka aplikasi autentikator di HP Anda, lalu masukkan 6 digit kodenya.'
+          : mode === 'login'
+            ? 'Masuk ke akun Castora Anda untuk mengelola layar.'
+            : 'Satu akun untuk mengatur tayangan di semua TV kantor, toko, atau cabang.'}
+      </p>
 
-          <div className="mt-8 grid gap-4">
-            <FormError message={error} />
+      <div className="mt-8 grid gap-4">
+        <FormError message={error} />
 
-            {step === 'form' && google && (
+          <form onSubmit={submit} className="grid gap-4">
+            {step === '2fa' ? (
+              <Input
+                label="Kode 6 digit"
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9 ]{6,7}"
+                required
+                autoFocus
+              />
+            ) : (
               <>
-                <a
-                  href="/api/auth/google"
-                  className="inline-flex min-h-12 items-center justify-center gap-3 rounded-md bg-ink px-4 font-semibold text-bg hover:opacity-90"
-                >
-                  <GoogleMark />
-                  {mode === 'login' ? 'Masuk dengan Google' : 'Daftar dengan Google'}
-                </a>
-                {!withEmail && (
-                  <Button onClick={() => setWithEmail(true)}>
-                    {mode === 'login' ? 'Masuk dengan email dan kata sandi' : 'Daftar dengan email dan kata sandi'}
-                  </Button>
-                )}
-              </>
-            )}
-
-            {(showEmailForm || step === '2fa') && (
-              <form onSubmit={submit} className="grid gap-4">
-                {google && step === 'form' && <p className="text-sm font-semibold text-muted">Atau pakai email</p>}
-                {step === '2fa' ? (
-                  <Input
-                    label="Kode 6 digit"
-                    name="code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9 ]{6,7}"
-                    required
-                    autoFocus
-                  />
-                ) : (
+                {mode === 'register' && (
                   <>
-                    {mode === 'register' && (
-                      <>
-                        <Input label="Nama usaha" name="businessName" required minLength={2} maxLength={80} autoComplete="organization" />
-                        <Input label="Nama Anda" name="name" required minLength={2} maxLength={80} autoComplete="name" />
-                      </>
-                    )}
-                    <Input label="Email" name="email" type="email" required autoComplete="email" />
-                    <Input
-                      label="Kata sandi"
-                      name="password"
-                      type="password"
-                      required
-                      minLength={mode === 'register' ? 8 : undefined}
-                      hint={mode === 'register' ? 'Minimal 8 karakter.' : undefined}
-                      autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    />
+                    <Input label="Nama usaha" name="businessName" required minLength={2} maxLength={80} autoComplete="organization" />
+                    <Input label="Nama Anda" name="name" required minLength={2} maxLength={80} autoComplete="name" />
                   </>
                 )}
-                <Button type="submit" variant={google && step === 'form' ? 'plain' : 'primary'} busy={busy}>
-                  {step === '2fa' ? 'Verifikasi' : mode === 'login' ? 'Masuk' : 'Buat akun usaha'}
-                </Button>
-              </form>
+                <Input label="Email" name="email" type="email" required autoComplete="email" placeholder="nama@perusahaan.com" />
+                <div className="relative">
+                <Input
+                  label="Kata sandi"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="pr-12"
+                  placeholder="Masukkan kata sandi"
+                  required
+                  minLength={mode === 'register' ? 8 : undefined}
+                  hint={mode === 'register' ? 'Minimal 8 karakter.' : undefined}
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                />
+                <button type="button" className="castora-password-toggle" aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                  aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>
+                  {showPassword ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
+                </button>
+                </div>
+              </>
             )}
-          </div>
+            <Button type="submit" variant="primary" busy={busy}>
+              {step === '2fa' ? 'Verifikasi' : mode === 'login' ? 'Masuk' : 'Buat akun usaha'}
+            </Button>
+          </form>
+        {step === 'form' && google && (
+          <>
+            <div className="castora-auth-divider"><span>atau</span></div>
+            <a href="/api/auth/google" className="castora-google-button">
+              <GoogleMark />
+              {mode === 'login' ? 'Masuk dengan Google' : 'Daftar dengan Google'}
+            </a>
+          </>
+        )}
+      </div>
 
-          {step === 'form' && (mode === 'register' || signupAllowed) && (
-            <p className="mt-8 text-muted">
-              {mode === 'login' ? 'Belum punya akun? ' : 'Sudah punya akun? '}
-              <Link to={mode === 'login' ? '/daftar' : '/masuk'} className="font-semibold text-ink underline">
-                {mode === 'login' ? 'Daftarkan usaha Anda' : 'Masuk di sini'}
-              </Link>
-            </p>
-          )}
-        </div>
-      </main>
-
-      <aside className="hidden bg-screen p-10 text-white lg:flex lg:flex-col lg:justify-center" aria-hidden>
-        <ScreenWall />
-        <p className="mt-10 max-w-md text-2xl font-bold leading-snug">
-          Ganti video di semua TV tanpa berkeliling membawa flashdisk.
+      {step === 'form' && (mode === 'register' || signupAllowed) && (
+        <p className="mt-8 text-muted">
+          {mode === 'login' ? 'Belum punya akun? ' : 'Sudah punya akun? '}
+          <Link to={mode === 'login' ? '/daftar' : '/masuk'} className="font-semibold text-ink underline">
+            {mode === 'login' ? 'Daftarkan usaha Anda' : 'Masuk di sini'}
+          </Link>
         </p>
-        <p className="mt-3 max-w-md text-white/75">
-          Kirim video, atur jadwal tayang, dan pantau kondisi setiap layar dari satu dashboard.
-        </p>
-      </aside>
-    </div>
-  )
-}
-
-// Abstract wall of TVs: the same tile shape the Pantau page uses for real screens.
-function ScreenWall() {
-  const tiles = ['bg-brand', 'bg-white/10', 'bg-brand', 'bg-brand', 'bg-brand', 'bg-white/10']
-  return (
-    <div className="grid max-w-md grid-cols-3 gap-3">
-      {tiles.map((tone, i) => (
-        <div key={i} className={`aspect-video rounded-md ${tone}`} />
-      ))}
-    </div>
+      )}
+    </AuthLayout>
   )
 }
 

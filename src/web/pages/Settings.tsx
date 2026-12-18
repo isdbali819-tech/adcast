@@ -214,7 +214,7 @@ function Alerts({ me }: { me: Me }) {
         </p>
       ) : !supported ? (
         <p className="text-muted">
-          Browser ini tidak mendukung notifikasi. Di iPhone, tambahkan AdCast ke Layar Utama lebih dulu lewat menu Bagikan.
+          Browser ini tidak mendukung notifikasi. Di iPhone, tambahkan Castora ke Layar Utama lebih dulu lewat menu Bagikan.
         </p>
       ) : (
         <div>

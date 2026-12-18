@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, CreditCard, HardDrive, LogOut, ShieldCheck } from 'lucide-react'
-import { lazy, useState, type FormEvent } from 'react'
+import { lazy, useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, useNavigate } from 'react-router'
 import { api, ApiError } from '../lib/api'
 import { PlatformActivity, PlatformAttention } from './PlatformOperations'
 import { PlatformStorage } from './PlatformStorage'
 import { PlatformTenant, PlatformTenants } from './PlatformTenants'
 import { formatBytes } from '../lib/format'
+import { AuthLayout, CastoraLogo } from '../Brand'
 import { Button, Failed, FormError, Input, Loading, PageHeader } from '../ui'
 
 const PaymentOrders = lazy(() => import('./Payments').then((module) => ({ default: module.PaymentOrders })))
@@ -42,15 +43,15 @@ export function PlatformLogin() {
     }
   }
 
-  return <main className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-4 py-10">
-    <Link to="/masuk" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted">
-      <img src="/icon.svg" alt="" className="size-8 rounded-md" /> AdCast
+  return <AuthLayout admin>
+    <Link to="/masuk" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted hover:text-ink">
+      <CastoraLogo className="w-[190px]" />
     </Link>
-    <section className="rounded-lg border border-line bg-surface p-4 grid gap-4">
+    <section className="grid gap-5 mt-8">
       <div className="grid gap-2">
         <ShieldCheck className="size-6 text-brand" aria-hidden />
         <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">Masuk sebagai super admin</h1>
-        <p className="text-sm text-muted">Gunakan kata sandi AdCast. Isi kode autentikator jika verifikasi dua langkah aktif di akun Anda.</p>
+        <p className="text-sm text-muted">Gunakan kata sandi Castora. Isi kode autentikator jika verifikasi dua langkah aktif di akun Anda.</p>
       </div>
       <form className="grid gap-4" onSubmit={submit}>
         <Input name="email" label="Email" type="email" autoComplete="username" required maxLength={200} />
@@ -61,8 +62,8 @@ export function PlatformLogin() {
         <Button type="submit" variant="primary" busy={busy}>Masuk</Button>
       </form>
     </section>
-    <Link to="/masuk" className="min-h-11 self-center text-center text-sm font-semibold text-muted">Masuk ke dashboard tenant</Link>
-  </main>
+    <Link to="/masuk" className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-muted hover:text-ink">← Masuk ke dashboard tenant</Link>
+  </AuthLayout>
 }
 
 export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | 'tenants' | 'tenant' | 'payments' | 'storage' | 'attention' | 'activity' }) {
@@ -70,6 +71,7 @@ export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | '
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [logoutError, setLogoutError] = useState('')
+  useEffect(() => { document.title = 'Super Admin · Castora' }, [])
   const overview = useQuery({
     queryKey: [...prefix, 'overview'],
     queryFn: () => api<PortalOverview>('GET', path + '/overview'),
@@ -103,7 +105,7 @@ export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | '
         <div className="flex min-w-0 items-center gap-3">
           <img src="/icon.svg" alt="" className="size-9 rounded-md" />
           <div className="min-w-0">
-            <p className="font-bold">AdCast · Super admin</p>
+            <p className="font-bold">Castora · Super admin</p>
             <p className="truncate text-xs text-muted">{user.email}</p>
           </div>
         </div>
@@ -158,7 +160,7 @@ export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | '
             <dd className="font-semibold tabular-nums">{formatBytes(Number(bytes))}</dd>
           </div>)}
         </dl>
-        <p className="text-xs text-muted">Perhitungan berdasarkan file media siap tayang yang tercatat di AdCast.</p>
+        <p className="text-xs text-muted">Perhitungan berdasarkan file media siap tayang yang tercatat di Castora.</p>
       </section>
       </>}
     </main>

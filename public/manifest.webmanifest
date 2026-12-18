@@ -1,9 +1,9 @@
 {
-  "name": "AdCast",
-  "short_name": "AdCast",
+  "name": "Castora",
+  "short_name": "Castora",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f4ef",
-  "theme_color": "#0f766e",
+  "background_color": "#F5F7FB",
+  "theme_color": "#080D2D",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

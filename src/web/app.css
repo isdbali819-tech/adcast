@@ -20,32 +20,39 @@
 }
 
 :root {
-  --bg: #f6f4ef;
-  --surface: #fffdf9;
-  --sunken: #ece8df;
-  --line: #d9d3c6;
-  --ink: #1c1b18;
-  --muted: #5c584f;
-  --brand: #0f766e;
+  --brand-navy: #080D2D;
+  --brand-blue: #1248FF;
+  --brand-cyan: #00C6FF;
+  --brand-violet: #B343FF;
+  --brand-pink: #FF477E;
+  --brand-orange: #FFC43D;
+  --brand-gradient: linear-gradient(135deg, #00C6FF, #1248FF, #B343FF, #FF477E, #FFC43D);
+  --bg: #F5F7FB;
+  --surface: #FFFFFF;
+  --sunken: #E9EDF5;
+  --line: #E2E8F0;
+  --ink: #111827;
+  --muted: #526176;
+  --brand: #1248FF;
   --on-brand: #ffffff;
   --ok: #15803d;
   --warn: #a54b06;
   --bad: #b91c1c;
-  --off: #66625a;
+  --off: #667185;
   color-scheme: light;
 }
 
 [data-theme='dark'] {
-  --bg: #141412;
-  --surface: #1e1d1a;
-  --sunken: #292723;
-  --line: #3a3832;
-  --ink: #f1eee7;
-  --muted: #aaa598;
+  --bg: #080D2D;
+  --surface: #131B3B;
+  --sunken: #202B4C;
+  --line: #34405F;
+  --ink: #F8FAFC;
+  --muted: #B7C3DA;
   --ok: #4ade80;
   --warn: #fbbf24;
   --bad: #f87171;
-  --off: #948f82;
+  --off: #A3ACC3;
   color-scheme: dark;
 }
 
@@ -71,3 +78,51 @@ input[type='radio'] {
   width: 1.05rem;
   height: 1.05rem;
 }
+
+/* Platform identity is separate from the tenant's own accent color. */
+.castora-logo { display: inline-block; max-width: 100%; }
+.castora-logo img { display: block; width: 100%; height: auto; }
+.castora-logo .castora-logo-dark { display: none; }
+[data-theme="dark"] .castora-logo .castora-logo-light { display: none; }
+[data-theme="dark"] .castora-logo .castora-logo-dark { display: block; }
+
+.castora-auth {
+  --brand: #1248FF;
+  --on-brand: #fff;
+  min-height: 100dvh;
+  display: grid;
+  background: var(--surface);
+}
+.castora-auth-main { display: flex; align-items: center; padding: 2rem 1.5rem; min-width: 0; }
+.castora-auth-form { width: 100%; max-width: 420px; margin-inline: auto; }
+.castora-auth-form input { min-height: 52px; border-radius: 12px; }
+.castora-auth-form button[type="submit"] { min-height: 52px; border-radius: 12px; }
+.castora-auth-hero {
+  position: relative; display: none; flex-direction: column; justify-content: center;
+  gap: clamp(22px, 3vw, 36px); padding: clamp(30px, 5vw, 78px);
+  overflow: hidden; background: #080D2D; color: white;
+  background-image: radial-gradient(ellipse at 100% 0%, #25347c 0%, transparent 55%),
+    radial-gradient(ellipse at 0% 100%, #2b154b 0%, transparent 55%);
+}
+.castora-hero-logo { width: min(100%, 238px); height: auto; }
+.castora-hero-image {
+  aspect-ratio: 3 / 2; width: 100%; max-width: 680px; border-radius: 22px;
+  background: linear-gradient(135deg, #101a3c, #213879);
+  background-image: url('/brand/login-hero.webp'); background-position: center; background-size: cover;
+  border: 1px solid #ffffff25; box-shadow: 0 22px 65px #0006;
+}
+.castora-hero-copy { max-width: 640px; }
+.castora-hero-copy h2 { font-size: clamp(2rem, 4.1vw, 4.2rem); line-height: 1.04; letter-spacing: -0.045em; font-weight: 700; }
+.castora-hero-copy p { margin-top: 15px; color: #b7c3da; max-width: 400px; font-size: clamp(.95rem, 1.2vw, 1.13rem); line-height: 1.65; }
+.castora-auth-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .875rem; }
+.castora-auth-divider::before, .castora-auth-divider::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+.castora-google-button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; border: 1px solid var(--line); border-radius: 12px; font-weight: 600; padding-inline: 12px; }
+.castora-google-button:hover { background: var(--sunken); }
+.castora-password-toggle { position: absolute; right: 5px; top: 30px; height: 44px; width: 44px; display: grid; place-items: center; color: var(--muted); border-radius: 8px; }
+.castora-password-toggle:hover { color: var(--ink); background: var(--sunken); }
+@media (min-width: 1024px) {
+  .castora-auth { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); }
+  .castora-auth-hero { display: flex; }
+  .castora-auth-main { padding: 42px clamp(30px, 5vw, 86px); }
+}
+@media (max-width: 380px) { .castora-auth-main { padding-inline: 18px; } }

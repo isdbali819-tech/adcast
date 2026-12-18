@@ -139,6 +139,7 @@ function TenantStorageEditor({ tenantId }: { tenantId: string }) {
     <PageHeader title={tenant.name} lead={tenant.ownerEmail ?? undefined} />
     <div className="grid gap-2 rounded-lg border border-line bg-surface p-4">
       <h2 className="font-semibold">Kuota tenant</h2>
+      <dl className="grid grid-cols-2 gap-3 text-sm">{[["Kuota paket", tenant.planBytes], ["Storage tambahan", tenant.overrideBytes ?? 0], ["Total kapasitas", allowance(tenant)], ["Sisa kapasitas", Math.max(0, allowance(tenant) - tenant.usedBytes)]].map(([label, bytes]) => <div key={label}><dt className="text-muted">{label}</dt><dd className="font-semibold">{formatBytes(Number(bytes))}</dd></div>)}</dl>
       <p className="text-sm">{formatBytes(tenant.usedBytes)} terpakai dari {formatBytes(allowance(tenant))}</p>
         <form key={JSON.stringify([tenant.id, tenant.overrideBytes, tenant.planBytes])} className="mt-2 grid gap-3"
           onSubmit={(event) => {
@@ -146,8 +147,8 @@ function TenantStorageEditor({ tenantId }: { tenantId: string }) {
             const value = new FormData(event.currentTarget).get('limit')
             if (typeof value === 'string' && value.trim()) void saveQuota(Number(value))
           }}>
-          <Input name="limit" label="Kuota khusus (MiB)" type="number" min={0} max={52428800} step={1} required
-            defaultValue={Math.floor(allowance(tenant) / MiB)} />
+          <Input name="limit" label="Storage tambahan (MiB)" type="number" min={0} max={52428800} step={1} required
+            defaultValue={Math.floor((tenant.overrideBytes ?? 0) / MiB)} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" busy={busy}>Simpan kuota</Button>
             <Button disabled={busy || tenant.overrideBytes === null} onClick={() => saveQuota(null)}>Gunakan kuota paket</Button>

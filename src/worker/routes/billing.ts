@@ -35,7 +35,7 @@ export const isPlatformAdmin = (env: Bindings, email: string) =>
 // An order the payer hasn't marked as paid frees its amount after a day. Marked ones wait for a decision.
 const expireStale = (db: D1Database, now: number) =>
   db
-    .prepare("UPDATE orders SET status = 'expired' WHERE status = 'pending' AND claimed_at IS NULL AND expires_at < ?")
+    .prepare("UPDATE orders SET status = 'expired' WHERE status = 'pending' AND provider='manual' AND claimed_at IS NULL AND expires_at < ?")
     .bind(now)
     .run()
 
@@ -77,12 +77,12 @@ app.post('/orders', requirePerm('settings'), async (c) => {
   const now = Date.now()
   await expireStale(db, now)
   const waiting = await db
-    .prepare("SELECT 1 FROM orders WHERE tenant_id = ? AND status = 'pending' AND claimed_at IS NOT NULL")
+    .prepare("SELECT 1 FROM orders WHERE tenant_id = ? AND status = 'pending' AND provider='manual' AND claimed_at IS NOT NULL")
     .bind(a.tenantId)
     .first()
   if (waiting) throw fail(409, 'Masih ada pembayaran yang menunggu konfirmasi. Tunggu hasilnya sebelum membuat pesanan baru.')
   await db
-    .prepare("UPDATE orders SET status = 'cancelled', decided_at = ? WHERE tenant_id = ? AND status = 'pending'")
+    .prepare("UPDATE orders SET status = 'cancelled', decided_at = ? WHERE tenant_id = ? AND status = 'pending' AND provider='manual'")
     .bind(now, a.tenantId)
     .run()
 
@@ -109,7 +109,7 @@ app.post('/orders/:id/claim', requirePerm('settings'), async (c) => {
   const now = Date.now()
   await expireStale(c.env.DB, now)
   const res = await c.env.DB.prepare(
-    "UPDATE orders SET claimed_at = ? WHERE id = ? AND tenant_id = ? AND status = 'pending' AND claimed_at IS NULL",
+    "UPDATE orders SET claimed_at = ? WHERE id = ? AND tenant_id = ? AND status = 'pending' AND provider='manual' AND claimed_at IS NULL",
   )
     .bind(now, c.req.param('id'), c.get('auth').tenantId)
     .run()
@@ -120,7 +120,7 @@ app.post('/orders/:id/claim', requirePerm('settings'), async (c) => {
 
 app.post('/orders/:id/cancel', requirePerm('settings'), async (c) => {
   const res = await c.env.DB.prepare(
-    "UPDATE orders SET status = 'cancelled', decided_at = ? WHERE id = ? AND tenant_id = ? AND status = 'pending' AND claimed_at IS NULL",
+    "UPDATE orders SET status = 'cancelled', decided_at = ? WHERE id = ? AND tenant_id = ? AND status = 'pending' AND provider='manual' AND claimed_at IS NULL",
   )
     .bind(Date.now(), c.req.param('id'), c.get('auth').tenantId)
     .run()
@@ -147,11 +147,11 @@ export async function listPlatformOrders(c: Ctx, tenantId: string | null = null)
   return c.json(results)
 }
 
-type OrderRow = { tenant_id: string; plan: PaidPlan; months: number; days: number; amount: number; status: string }
+type OrderRow = { tenant_id: string; plan: PaidPlan; months: number; days: number; amount: number; status: string; provider: string }
 
 const openOrder = async (db: D1Database, id: string) => {
   const order = await db
-    .prepare('SELECT tenant_id, plan, months, days, amount, status FROM orders WHERE id = ?')
+    .prepare('SELECT tenant_id, plan, months, days, amount, status, provider FROM orders WHERE id = ?')
     .bind(id)
     .first<OrderRow>()
   // A transfer can land after the order lapsed, so expired orders stay decidable.
@@ -159,17 +159,18 @@ const openOrder = async (db: D1Database, id: string) => {
   return order
 }
 
-type BillingActor = { id: string; name: string }
+type BillingActor = { id: string | null; name: string }
 
 const billingAudit = (db: D1Database, tenantId: string, actor: BillingActor, action: string, detail: object, now: number) =>
   db.prepare(`INSERT INTO audit_logs (id,tenant_id,user_id,user_name,action,detail,created_at)
     SELECT ?,?,?,?,?,?,? WHERE changes()=1`)
     .bind(newId(), tenantId, actor.id, actor.name, action, JSON.stringify(detail), now)
 
-export async function confirmPlatformOrder(c: Ctx, id: string, actor: BillingActor) {
+export async function confirmPlatformOrder(c: Ctx, id: string, actor: BillingActor, provider = 'manual') {
   const db = c.env.DB
   const now = Date.now()
   const order = await openOrder(db, id)
+  if (order.provider !== provider) throw fail(409, 'Metode pembayaran berbeda')
   const tenant = await db
     .prepare('SELECT plan, plan_expires_at FROM tenants WHERE id = ?')
     .bind(order.tenant_id)
@@ -213,6 +214,7 @@ export async function rejectPlatformOrder(c: Ctx, id: string, actor: BillingActo
   const db = c.env.DB
   const now = Date.now()
   const order = await openOrder(db, id)
+  if (order.provider !== 'manual') throw fail(409, 'Status pesanan ditentukan oleh Midtrans')
   const reason = note || 'Pembayaran tidak ditemukan'
   const [marked] = await db.batch([
     db

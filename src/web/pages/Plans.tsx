@@ -236,7 +236,7 @@ function Payment({ order, merchant, mayBuy }: { order: NonNullable<Billing['open
       <h2 id="bayar" className="text-xl font-bold">Pembayaran Midtrans Sandbox</h2>
       <p className="mt-1 text-muted">{title}</p>
       <p className="mt-3 text-3xl font-bold tabular-nums">{formatRupiah(order.amount)}</p>
-      <p className="mt-2 text-sm text-muted">Pilih metode pembayaran di Midtrans. Paket aktif otomatis setelah pembayaran terverifikasi.</p>
+      <p className="mt-2 text-sm text-muted">Pilih QRIS (ShopeePay), BCA, BNI, atau Mandiri di Midtrans. Paket aktif otomatis setelah pembayaran terverifikasi.</p>
       {mayBuy && <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="primary" busy={busy} onClick={checkout}>Bayar melalui Midtrans</Button>
         <Button busy={busy} onClick={() => run(() => api<{status: string}>('POST', `/api/billing/orders/${order.id}/check-payment`), r => r.status === 'paid' ? 'Pembayaran berhasil, paket aktif' : 'Status pembayaran diperbarui')}>Cek status pembayaran</Button>

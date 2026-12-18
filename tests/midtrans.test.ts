@@ -18,7 +18,7 @@ describe('Midtrans sandbox verification', () => {
     const fetcher = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ redirect_url: 'https://app.sandbox.midtrans.com/snap/v2/vtweb/test' }))
     vi.stubGlobal('fetch', fetcher)
     await createCheckout(key, id, amount)
-    expect(JSON.parse(String(fetcher.mock.calls[0][1].body)).enabled_payments).toEqual(['other_qris', 'shopeepay', 'bca_va', 'bni_va', 'echannel'])
+    expect(JSON.parse(String(fetcher.mock.calls[0][1].body)).enabled_payments).toEqual(['shopeepay', 'bca_va', 'bni_va', 'echannel'])
   })
   it('rejects checkout URLs outside Midtrans', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ redirect_url: 'https://example.test' })))

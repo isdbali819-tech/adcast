@@ -16,7 +16,9 @@ async function request(key: string, url: string, body?: object, extraHeaders: Re
 export async function createCheckout(key: string, id: string, amount: number) {
   const response = await request(key, 'https://app.sandbox.midtrans.com/snap/v1/transactions', {
     transaction_details: { order_id: id, gross_amount: amount },
-    enabled_payments: ['other_qris', 'shopeepay', 'bca_va', 'bni_va', 'echannel'],
+    // QA: the generic Other QRIS is routed to GoPay and fails merchant simulation.
+    // ShopeePay QRIS uses Airpay Shopee and has passed end-to-end settlement.
+    enabled_payments: ['shopeepay', 'bca_va', 'bni_va', 'echannel'],
     callbacks: { finish: origin + '/paket' },
   }, { 'X-Override-Notification': origin + '/api/billing/midtrans/notification' })
   const data = z.object({ redirect_url: z.string().url() }).safeParse(await response.json().catch(() => null))

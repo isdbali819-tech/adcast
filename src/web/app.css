@@ -201,3 +201,14 @@ input[type='radio'] {
 .castora-list > li:last-child { border-radius: 0 0 15px 15px; }
 .castora-list > li:hover { background: color-mix(in srgb, var(--sunken) 28%, transparent); }
 .castora-workspace :where(button, a, input, select, textarea) { -webkit-tap-highlight-color: transparent; }
+
+/* A short laptop viewport must not push the admin entrance below the fold. */
+@media (min-width: 1024px) and (max-height: 820px) {
+  .castora-auth-hero { gap: clamp(14px, 2.7dvh, 24px); padding-block: 26px; }
+  .castora-hero-logo { width: min(100%, 218px); }
+  .castora-hero-image { max-height: 41dvh; }
+  .castora-hero-copy h2 { font-size: clamp(2.1rem, 6.7dvh, 3.4rem); }
+  .castora-hero-copy p { margin-top: 8px; font-size: .95rem; line-height: 1.5; }
+  .castora-auth-main { padding-block: 24px; }
+  .castora-auth-footer { margin-top: 1.4rem; padding-top: .5rem; }
+}

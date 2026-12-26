@@ -30,7 +30,7 @@ Status: implementasi selesai, testing lulus, deployment Cloudflare QA siap direv
 ## Deployment QA
 
 - Target terverifikasi: Worker terpisah `castora-landing-qa` dalam akun Cloudflare pengguna.
-- `workers.dev` aktif. Deployment ID: `968df1be87b54150b54cbff38194148e`.
+- `workers.dev` aktif. Deployment ID: `bf758036-536e-43bd-b66b-18671e5ea414`; version: `968df1be-87b5-4150-b54c-bff38194148e`.
 - Tidak ada perubahan ke `main`, Worker `adcast-main-qa`, Worker production, database, pembayaran, storage, atau proyek lain.
 
 ## Tindak lanjut

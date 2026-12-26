@@ -7,7 +7,7 @@
   <meta name="description" content="Kelola konten, jadwalkan promo, dan pantau TV di setiap lokasi dari satu dashboard Castora.">
   <title>Castora — Kelola tayangan TV bisnis</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/landing/landing.css">
+  <link rel="stylesheet" href="/landing/landing.css?v=20261226b">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
@@ -59,29 +59,61 @@
       </section>
 
       <section class="features" id="fitur" aria-labelledby="features-title">
-        <h2 id="features-title" class="desktop-section-title">Fitur Castora</h2>
-        <h2 id="benefits-title" class="mobile-section-title">Apa yang bisa Anda lakukan?</h2>
-        <ul class="feature-grid">
-          <li><svg aria-hidden="true"><use href="#media"/></svg><span>Media &amp; playlist</span></li>
-          <li><svg aria-hidden="true"><use href="#calendar"/></svg><span>Jadwal &amp; kontrol tayangan</span></li>
-          <li><svg aria-hidden="true"><use href="#screen"/></svg><span>Status layar &amp; mode offline</span></li>
-          <li><svg aria-hidden="true"><use href="#clock"/></svg><span>Zona &amp; jam operasional</span></li>
-          <li><svg aria-hidden="true"><use href="#layout"/></svg><span>Tata letak &amp; template</span></li>
-          <li><svg aria-hidden="true"><use href="#stats"/></svg><span>Statistik &amp; laporan</span></li>
-          <li><svg aria-hidden="true"><use href="#team"/></svg><span>Branding &amp; akses tim</span></li>
-          <li><svg aria-hidden="true"><use href="#card"/></svg><span>Paket &amp; pembayaran</span></li>
+        <div class="section-heading">
+          <span class="eyebrow">FITUR CASTORA</span>
+          <h2 id="features-title">Semua layar, lebih mudah dikendalikan</h2>
+          <p>Atur tayangan harian dan pantau layar bisnis dari satu dashboard.</p>
+        </div>
+        <div class="feature-cards">
+          <article class="feature-card">
+            <div class="feature-title"><span class="feature-icon"><svg aria-hidden="true"><use href="#calendar"/></svg></span><div><h3>Jadwalkan promo</h3><p>Tentukan konten sesuai hari dan jam operasional.</p></div></div>
+            <div class="mini-schedule" aria-hidden="true">
+              <div class="mini-date"><strong>Hari ini</strong><span>08.00–22.00</span></div>
+              <div class="mini-row"><span class="mini-dot blue"></span><span>Menu sarapan</span><b>08.00</b></div>
+              <div class="mini-row"><span class="mini-dot purple"></span><span>Promo spesial</span><b>12.00</b></div>
+            </div>
+          </article>
+          <article class="feature-card">
+            <div class="feature-title"><span class="feature-icon"><svg aria-hidden="true"><use href="#screen"/></svg></span><div><h3>Kirim ke banyak layar</h3><p>Pilih TV tujuan per ruang, lokasi, atau cabang.</p></div></div>
+            <div class="mini-locations" aria-hidden="true">
+              <div class="mini-date"><strong>Pilih layar</strong><span>3 lokasi</span></div>
+              <div class="location-row selected"><span class="mini-tv"></span><span>Lobi hotel</span><b>✓</b></div>
+              <div class="location-row selected"><span class="mini-tv"></span><span>Restoran</span><b>✓</b></div>
+              <div class="location-row"><span class="mini-tv"></span><span>Ruang rapat</span><b>○</b></div>
+            </div>
+          </article>
+          <article class="feature-card">
+            <div class="feature-title"><span class="feature-icon"><svg aria-hidden="true"><use href="#stats"/></svg></span><div><h3>Pantau status tayangan</h3><p>Lihat layar yang aktif dan konten yang sedang tampil.</p></div></div>
+            <div class="mini-monitor" aria-hidden="true">
+              <div class="mini-date"><strong>Status layar</strong><span>Baru saja</span></div>
+              <div class="monitor-row"><span class="monitor-dot"></span><span>Lobi</span><b>Sedang tayang</b></div>
+              <div class="monitor-row"><span class="monitor-dot"></span><span>Restoran</span><b>Sedang tayang</b></div>
+              <div class="monitor-foot"><span></span>Semua layar terpantau</div>
+            </div>
+          </article>
+        </div>
+        <ul class="feature-tags" aria-label="Fitur pendukung">
+          <li><svg aria-hidden="true"><use href="#media"/></svg>Media &amp; playlist</li>
+          <li><svg aria-hidden="true"><use href="#clock"/></svg>Jam operasional</li>
+          <li><svg aria-hidden="true"><use href="#layout"/></svg>Template &amp; tata letak</li>
+          <li><svg aria-hidden="true"><use href="#team"/></svg>Branding &amp; akses tim</li>
+          <li><svg aria-hidden="true"><use href="#stats"/></svg>Statistik &amp; laporan</li>
+          <li><svg aria-hidden="true"><use href="#play"/></svg>Tayangan offline</li>
         </ul>
-        <ul class="benefits">
-          <li><svg aria-hidden="true"><use href="#calendar"/></svg><div><h3>Atur jadwal promo</h3><p>Tayangkan promo sesuai jam operasional.</p></div></li>
-          <li><svg aria-hidden="true"><use href="#screen"/></svg><div><h3>Kirim ke banyak layar</h3><p>Pilih satu TV, satu lokasi, atau semua cabang.</p></div></li>
-          <li><svg aria-hidden="true"><use href="#stats"/></svg><div><h3>Pantau dari mana saja</h3><p>Lihat layar aktif dan konten yang sedang tayang.</p></div></li>
-        </ul>
-        <h3 class="more-title">Fitur lainnya</h3>
-        <ul class="more">
-          <li>Media &amp; playlist</li><li>Statistik &amp; laporan</li>
-          <li>Tayangan offline</li><li>Branding &amp; akses tim</li>
-          <li>Template &amp; tata letak</li><li>Paket &amp; pembayaran</li>
-        </ul>
+      </section>
+
+      <section class="use-cases" aria-labelledby="use-cases-title">
+        <div class="section-heading">
+          <span class="eyebrow">UNTUK BERBAGAI BISNIS</span>
+          <h2 id="use-cases-title">Satu layar, banyak cara bercerita</h2>
+          <p>Sesuaikan informasi dan promo dengan kebutuhan di setiap lokasi.</p>
+        </div>
+        <div class="use-grid">
+          <article class="use-card hotel"><div class="sample-screen"><span>INFORMASI TAMU</span><strong>Selamat datang</strong><i></i></div><h3>Hotel</h3><p>Tampilkan informasi tamu, fasilitas, dan promo hotel.</p></article>
+          <article class="use-card restaurant"><div class="sample-screen"><span>MENU HARI INI</span><strong>Rasa yang<br>ingin dicoba</strong><i></i></div><h3>Restoran</h3><p>Perbarui menu, paket, dan promo di area makan.</p></article>
+          <article class="use-card retail"><div class="sample-screen"><span>PILIHAN MINGGU INI</span><strong>Promo spesial<br>untuk Anda</strong><i></i></div><h3>Retail</h3><p>Tarik perhatian pelanggan dengan promo terbaru.</p></article>
+          <article class="use-card service"><div class="sample-screen"><span>INFO LAYANAN</span><strong>Silakan<br>menunggu</strong><i></i></div><h3>Klinik &amp; layanan</h3><p>Sampaikan informasi layanan dan pengumuman.</p></article>
+        </div>
       </section>
 
       <section class="how" id="cara-kerja" aria-labelledby="how-title">

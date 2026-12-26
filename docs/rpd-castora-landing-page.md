@@ -5,7 +5,7 @@ Status: implementasi diperluas, testing lulus, deployment Cloudflare QA siap dir
 
 ## Keputusan desain
 
-- Pertahankan mockup desktop `Castora Digital Signage Landing Page.png` dan identitas visual Castora yang disetujui.
+- Pertahankan mockup desktop `Castora Digital Signage Landing Page.png`, mockup mobile final `Digital signage landing page mockup.png`, dan identitas visual Castora yang disetujui.
 - Lengkapi halaman dengan cuplikan UI jadwal, pemilihan layar, dan pemantauan status agar manfaat produk lebih mudah dipahami.
 - Tambahkan contoh tayangan untuk hotel, restoran, retail, serta klinik dan layanan.
 - Cara kerja Castora menjelaskan alur mengatur konten dan layar; ikon dan warna mengikuti branding.

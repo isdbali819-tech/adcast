@@ -25,6 +25,6 @@ const routes = {
   '/icon.svg': { type: 'image/svg+xml', body: iconBytes.toString('utf8') },
 }
 const source = 'const routes = ' + JSON.stringify(routes) + ';\n' +
-  "export default { fetch(request) { const path = new URL(request.url).pathname; const entry = routes[path]; if (!entry) return new Response('Not found', { status: 404 }); const body = entry.base64 ? Uint8Array.from(atob(entry.base64), (char) => char.charCodeAt(0)) : entry.body; const cache = entry.type.startsWith('text/html') ? 'no-cache' : 'public, max-age=3600'; return new Response(body, { headers: { 'content-type': entry.type, 'cache-control': cache, 'x-content-type-options': 'nosniff' } }); } };\n"
+  "export default { fetch(request) { const path = new URL(request.url).pathname; const entry = routes[path]; if (!entry) return new Response('Not found', { status: 404 }); const body = entry.base64 ? Uint8Array.from(atob(entry.base64), (char) => char.charCodeAt(0)) : entry.body; const cache = entry.type.startsWith('text/') ? 'no-cache' : 'public, max-age=3600'; return new Response(body, { headers: { 'content-type': entry.type, 'cache-control': cache, 'x-content-type-options': 'nosniff' } }); } };\n"
 await writeFile(resolve(root, 'dist/landing-worker.js'), source)
 console.log('Generated dist/landing-worker.js (' + Buffer.byteLength(source) + ' bytes)')

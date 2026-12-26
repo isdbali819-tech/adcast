@@ -35,7 +35,9 @@
     "types": "wrangler types",
     "db:migrate": "wrangler d1 migrations apply adcast --local",
     "db:migrate:remote": "wrangler d1 migrations apply adcast --remote",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:landing": "node scripts/build-landing-worker.mjs",
+    "test:landing": "npm run build:landing && node scripts/smoke-landing-worker.mjs"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

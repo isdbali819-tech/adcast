@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d2d">
+  <meta name="description" content="Kelola konten, jadwalkan promo, dan pantau TV di setiap lokasi dari satu dashboard Castora.">
+  <title>Castora — Kelola tayangan TV bisnis</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/landing/landing.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="screen" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M7 4a1 1 0 0 1 1.5-.86l13 7.99a1 1 0 0 1 0 1.74l-13 7.99A1 1 0 0 1 7 20Z"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
+    <symbol id="stats" viewBox="0 0 24 24"><path d="M3 21v-5h4v5zm7 0V10h4v11zm7 0V4h4v17z"/></symbol>
+    <symbol id="media" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M9 9h12"/></symbol>
+    <symbol id="team" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m16 0v-2a4 4 0 0 0-3-3.87M14 3.13a4 4 0 0 1 0 7.75"/><circle cx="10" cy="7" r="4"/></symbol>
+    <symbol id="card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  </svg>
+  <header class="topbar">
+    <div class="wrap nav">
+      <a href="/landing/" aria-label="Beranda Castora"><img class="brand" src="/brand/logo-dark.svg" alt="Castora Digital Signage Platform" width="190" height="56"></a>
+      <nav aria-label="Navigasi utama">
+        <a class="section-link" href="#fitur">Fitur</a>
+        <a class="section-link" href="#cara-kerja">Cara kerja</a>
+        <a class="login" href="/masuk">Masuk</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <div class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title"><span class="desktop-title">Your screens.<br>Your story.</span><span class="mobile-title">Kelola tayangan TV bisnis dari HP.</span></h1>
+          <p class="desktop-copy">Kelola konten dan pantau semua layar digital dari satu platform.</p>
+          <p class="mobile-copy">Atur promo dan pantau layar di setiap lokasi dari satu dashboard.</p>
+          <a class="button hero-button" href="#demo">Lihat demo</a>
+        </div>
+        <div class="hero-example">
+          <img class="lobby" src="/brand/login-hero.webp" alt="TV digital menampilkan promosi di lobi hotel tropis" fetchpriority="high" width="1200" height="720">
+          <section class="screen-card" id="demo" tabindex="-1" aria-labelledby="demo-title">
+            <h2 id="demo-title"><span class="demo-brand"><img src="/icon.svg" alt="" width="22" height="22"> Castora</span><span class="demo-chart" aria-hidden="true"><svg><use href="#stats"/></svg></span></h2>
+            <h3>Ringkasan layar</h3>
+            <ul>
+              <li><svg aria-hidden="true"><use href="#screen"/></svg> Lobi <span class="status">Tayang</span></li>
+              <li><svg aria-hidden="true"><use href="#screen"/></svg> Restoran <span class="status">Tayang</span></li>
+              <li class="desktop-only"><svg aria-hidden="true"><use href="#screen"/></svg> Ruang rapat <span class="status ready">Siap</span></li>
+            </ul>
+          </section>
+        </div>
+      </section>
+
+      <section class="features" id="fitur" aria-labelledby="features-title">
+        <h2 id="features-title" class="desktop-section-title">Fitur Castora</h2>
+        <h2 id="benefits-title" class="mobile-section-title">Apa yang bisa Anda lakukan?</h2>
+        <ul class="feature-grid">
+          <li><svg aria-hidden="true"><use href="#media"/></svg><span>Media &amp; playlist</span></li>
+          <li><svg aria-hidden="true"><use href="#calendar"/></svg><span>Jadwal &amp; kontrol tayangan</span></li>
+          <li><svg aria-hidden="true"><use href="#screen"/></svg><span>Status layar &amp; mode offline</span></li>
+          <li><svg aria-hidden="true"><use href="#clock"/></svg><span>Zona &amp; jam operasional</span></li>
+          <li><svg aria-hidden="true"><use href="#layout"/></svg><span>Tata letak &amp; template</span></li>
+          <li><svg aria-hidden="true"><use href="#stats"/></svg><span>Statistik &amp; laporan</span></li>
+          <li><svg aria-hidden="true"><use href="#team"/></svg><span>Branding &amp; akses tim</span></li>
+          <li><svg aria-hidden="true"><use href="#card"/></svg><span>Paket &amp; pembayaran</span></li>
+        </ul>
+        <ul class="benefits">
+          <li><svg aria-hidden="true"><use href="#calendar"/></svg><div><h3>Atur jadwal promo</h3><p>Tayangkan promo sesuai jam operasional.</p></div></li>
+          <li><svg aria-hidden="true"><use href="#screen"/></svg><div><h3>Kirim ke banyak layar</h3><p>Pilih satu TV, satu lokasi, atau semua cabang.</p></div></li>
+          <li><svg aria-hidden="true"><use href="#stats"/></svg><div><h3>Pantau dari mana saja</h3><p>Lihat layar aktif dan konten yang sedang tayang.</p></div></li>
+        </ul>
+        <h3 class="more-title">Fitur lainnya</h3>
+        <ul class="more">
+          <li>Media &amp; playlist</li><li>Statistik &amp; laporan</li>
+          <li>Tayangan offline</li><li>Branding &amp; akses tim</li>
+          <li>Template &amp; tata letak</li><li>Paket &amp; pembayaran</li>
+        </ul>
+      </section>
+
+      <section class="how" id="cara-kerja" aria-labelledby="how-title">
+        <h2 id="how-title">Cara kerja Castora</h2>
+        <ol>
+          <li><span class="step-icon"><svg aria-hidden="true"><use href="#upload"/></svg></span><strong>Unggah<br>konten</strong></li>
+          <li><span class="step-icon"><svg aria-hidden="true"><use href="#screen"/></svg></span><strong>Pilih<br>layar</strong></li>
+          <li><span class="step-icon"><svg aria-hidden="true"><use href="#play"/></svg></span><strong>Mulai<br>tayang</strong></li>
+        </ol>
+        <p>Tayangkan sekarang atau atur jadwal.</p>
+      </section>
+    </div>
+    <footer class="wrap footer-cta">
+      <a class="footer-brand" href="/landing/" aria-label="Castora"><img src="/brand/logo-dark.svg" alt="Castora" width="190" height="56"></a>
+      <p>Siap mengelola layar digital Anda dengan lebih mudah?</p>
+      <details class="request">
+        <summary class="button">Minta demo</summary>
+        <div class="request-info">
+          <p>Formulir permintaan demo belum tersedia di QA. Jika Anda sudah memiliki akun pilot, masuk untuk mencoba dashboard Castora.</p>
+          <a href="/masuk">Masuk ke akun pilot</a>
+        </div>
+      </details>
+    </footer>
+  </main>
+</body>
+</html>

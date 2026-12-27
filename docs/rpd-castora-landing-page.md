@@ -60,3 +60,11 @@ Status: copy lintas bisnis dan CTA demo interaktif selesai, testing lulus, deplo
 
 - Minta pengguna meninjau preview pada desktop dan HP.
 - Jangan rollout ke production atau memulai migrasi akun sebelum persetujuan review QA.
+
+
+## Panduan branding lintas kanal — 27 Desember 2026
+
+- Referensi utama logo, warna, font, dan penggunaan di WhatsApp Business serta materi promosi: [Castora Brand Guidelines](./castora-brand-guidelines.md).
+- Gunakan SVG asli `public/brand/logo-dark.svg` dan `public/icon.svg`; gambar AI hanya konsep visual, bukan aset logo resmi.
+- Palet utama navy `#080D2D`, electric blue `#1248FF`, serta gradasi logo cyan/ungu/pink/kuning; bukan hijau-emas.
+- Penambahan ini hanya dokumentasi branch `qa`, tidak mengubah deployment atau production.

@@ -45,3 +45,4 @@ Tahap 4 menambahkan Perlu Perhatian dan Riwayat Tindakan. Antrean menautkan pemb
 - Setiap pesanan lunas mendapatkan nomor invoice otomatis. Pengguna dapat melihat dan mencetak invoice dari menu Invoice; Super Admin dapat melihat invoice lintas tenant. Invoice lama diberi nomor saat migrasi.
 - Riwayat tindakan platform mencatat perubahan katalog paket dan status/pembuatan promo.
 - Migrasi `0014_platform_catalog_billing.sql` menambahkan katalog dan promo pada database QA saja. Perubahan harga hanya memengaruhi pembelian baru; status masa aktif tenant yang sudah ada tidak diubah.
+- Worker Super Admin QA aktif pada version `f8302205be7546e9a2df305989203b05`. Pengunggahan aset memakai MIME per file (`text/javascript`, `text/css`, dan tipe sesuai aset); halaman `/admin/masuk` diverifikasi tampil normal di browser QA setelah upload ulang.

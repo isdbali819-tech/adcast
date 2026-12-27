@@ -101,7 +101,8 @@ export function Shell() {
   }
 
   const { planExpiresAt, limits } = me.data.tenant
-  const endsSoon = planExpiresAt !== null && planExpiresAt - Date.now() < 7 * DAY && location.pathname !== '/paket'
+  const daysUntilExpiry = planExpiresAt === null ? null : Math.ceil((planExpiresAt - Date.now()) / DAY)
+  const showPlanReminder = daysUntilExpiry !== null && daysUntilExpiry <= 30
 
   return (
     <div className="castora-workspace min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -124,6 +125,7 @@ export function Shell() {
                   className="castora-nav-link">
                   <Icon className="size-[19px] shrink-0" aria-hidden />
                   {label}
+                  {to === '/paket' && showPlanReminder && <ExpiryBadge days={daysUntilExpiry!} />}
                 </NavLink>
               ))}
             </div>
@@ -134,12 +136,13 @@ export function Shell() {
 
       <main className="min-w-0 px-4 pt-6 pb-[calc(4.5rem_+_env(safe-area-inset-bottom))] sm:px-8 lg:py-8">
         <div className="mx-auto max-w-7xl">
-          {endsSoon && (
+          {showPlanReminder && location.pathname !== '/paket' && (
             <p role="status" className="mb-6 rounded-md border border-warn/50 bg-surface px-4 py-3">
-              {me.data.tenant.plan === 'trial' ? 'Masa coba' : `Paket ${limits.label}`} berakhir {formatDate(planExpiresAt)}.
-              Setelah itu batas paket Gratis berlaku dan file hasil upload berhenti tayang.{' '}
+              {daysUntilExpiry! <= 0
+                ? `Masa aktif paket berakhir ${formatDate(planExpiresAt!)}. Perpanjang paket untuk mengaktifkan kembali fitur dan batas paket berbayar.`
+                : `${me.data.tenant.plan === 'trial' ? 'Masa coba' : `Paket ${limits.label}`} berakhir ${daysUntilExpiry} hari lagi (${formatDate(planExpiresAt!)}). Perpanjang lebih awal agar tayangan dan fitur tetap berjalan.`}{' '}
               <Link to="/paket" className="font-semibold underline">
-                {me.data.tenant.plan === 'trial' ? 'Pilih paket' : 'Perpanjang paket'}
+                {daysUntilExpiry! <= 0 ? 'Aktifkan paket' : me.data.tenant.plan === 'trial' ? 'Pilih paket' : 'Perpanjang paket'}
               </Link>
             </p>
           )}
@@ -189,6 +192,7 @@ export function Shell() {
               >
                 <Icon className="size-5 shrink-0" aria-hidden />
                 {label}
+                {to === '/paket' && showPlanReminder && <ExpiryBadge days={daysUntilExpiry!} />}
               </NavLink>
             ))}
           </nav>
@@ -197,6 +201,13 @@ export function Shell() {
       )}
     </div>
   )
+}
+
+function ExpiryBadge({ days }: { days: number }) {
+  const label = days <= 0 ? 'Lewat' : `${days}h`
+  return <span className="ml-auto rounded-full bg-warn/15 px-2 py-0.5 text-xs font-bold text-warn" aria-label={days <= 0 ? 'Paket sudah berakhir' : `Paket berakhir dalam ${days} hari`}>
+    {label}
+  </span>
 }
 
 function Tab({ item }: { item: NavItem }) {

@@ -4,11 +4,12 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (path) => readFile(resolve(root, path))
-const [htmlBytes, cssBytes, logoBytes, heroBytes, iconBytes] = await Promise.all([
+const [htmlBytes, cssBytes, logoBytes, heroBytes, showcaseBytes, iconBytes] = await Promise.all([
   read('public/landing/index.html'),
   read('public/landing/landing.css'),
   read('public/brand/logo-dark.svg'),
   read('public/brand/login-hero.webp'),
+  read('public/landing/business-showcase.svg'),
   read('public/icon.svg'),
 ])
 const appOrigin = 'https://adcast-main-qa.isdbali819.workers.dev'
@@ -22,6 +23,7 @@ const routes = {
   '/landing/landing.css': { type: 'text/css; charset=utf-8', body: cssBytes.toString('utf8') },
   '/brand/logo-dark.svg': { type: 'image/svg+xml', body: logoBytes.toString('utf8') },
   '/brand/login-hero.webp': { type: 'image/webp', base64: heroBytes.toString('base64') },
+  '/landing/business-showcase.svg': { type: 'image/svg+xml', body: showcaseBytes.toString('utf8') },
   '/icon.svg': { type: 'image/svg+xml', body: iconBytes.toString('utf8') },
 }
 const source = 'const routes = ' + JSON.stringify(routes) + ';\n' +

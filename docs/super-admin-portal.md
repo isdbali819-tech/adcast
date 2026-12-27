@@ -36,4 +36,4 @@ Tahap 4 menambahkan Perlu Perhatian dan Riwayat Tindakan. Antrean menautkan pemb
 - Ringkasan akun menyimpan tanggal akhir paket terakhir agar tenant dengan paket yang baru kedaluwarsa tetap mendapat pengingat untuk berlangganan kembali.
 - Tidak perlu migrasi database karena tabel orders sudah menyimpan jumlah bulan dan lama layanan dalam hari.
 - Validasi lokal: 11 file test / 91 test lulus dan `npm run build` lulus.
-- Deployment Worker aplikasi QA `adcast-main-qa` berhasil; deployment ID `ae6520e6-366c-4e3f-bd66-763b222445b2`, version ID `915c165a-9359-4191-93ae-35458b9df315`. Halaman aplikasi QA merespons HTTP 200; production tidak disentuh.
+- Deployment Worker aplikasi QA `adcast-main-qa` berhasil; deployment ID `95f0aa27-4e3d-4bfd-9d51-0b783363cee8`, version ID `a30367e0-dde0-4d08-b5d7-5ec5cd8c5ac5`. Halaman aplikasi QA dan bundle menu Paket merespons HTTP 200; opsi 1/3/6/12 bulan terverifikasi live. Production tidak disentuh.

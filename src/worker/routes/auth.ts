@@ -286,7 +286,7 @@ async function me(c: Ctx) {
       id: tenant.id,
       name: tenant.name,
       plan,
-      planExpiresAt: plan === 'free' ? null : tenant.plan_expires_at,
+      planExpiresAt: tenant.plan_expires_at,
       // Set once a trial or paid plan has lapsed: when its uploaded files get deleted.
       purgeAt:
         tenant.limit_bytes == null && plan === 'free' && tenant.plan !== 'free' && tenant.plan_expires_at

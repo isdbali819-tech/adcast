@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="71" y1="55" x2="1118" y2="706" gradientUnits="userSpaceOnUse"><stop stop-color="#252052"/><stop offset=".52" stop-color="#111A3D"/><stop offset="1" stop-color="#09132F"/></linearGradient>
+    <linearGradient id="screen" x1="209" y1="130" x2="902" y2="622" gradientUnits="userSpaceOnUse"><stop stop-color="#1A2C5A"/><stop offset="1" stop-color="#0A1433"/></linearGradient>
+    <linearGradient id="pink" x1="185" y1="203" x2="484" y2="467" gradientUnits="userSpaceOnUse"><stop stop-color="#9C73FF"/><stop offset="1" stop-color="#365EFF"/></linearGradient>
+    <linearGradient id="orange" x1="468" y1="181" x2="763" y2="460" gradientUnits="userSpaceOnUse"><stop stop-color="#FFB36D"/><stop offset="1" stop-color="#F06A79"/></linearGradient>
+    <linearGradient id="teal" x1="750" y1="212" x2="1032" y2="468" gradientUnits="userSpaceOnUse"><stop stop-color="#45D5CC"/><stop offset="1" stop-color="#4C83F4"/></linearGradient>
+    <filter id="shadow" x="72" y="48" width="1060" height="650" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <rect width="1200" height="720" rx="36" fill="url(#bg)"/>
+  <circle cx="1033" cy="89" r="167" fill="#5941AC" fill-opacity=".2"/>
+  <circle cx="152" cy="671" r="182" fill="#1264AF" fill-opacity=".13"/>
+  <rect x="101" y="92" width="998" height="544" rx="30" fill="#070D25" fill-opacity=".52" filter="url(#shadow)"/>
+  <rect x="121" y="79" width="958" height="548" rx="28" fill="url(#screen)" stroke="#697CB5" stroke-opacity=".6" stroke-width="2"/>
+  <path d="M149 79h902a28 28 0 0 1 28 28v49H121v-49a28 28 0 0 1 28-28Z" fill="#172347"/>
+  <circle cx="157" cy="117" r="7" fill="#F070A6"/><circle cx="181" cy="117" r="7" fill="#F5C36D"/><circle cx="205" cy="117" r="7" fill="#5AD0AE"/>
+  <rect x="233" y="105" width="238" height="23" rx="11.5" fill="#25345C"/>
+  <rect x="153" y="178" width="276" height="378" rx="19" fill="#121F42" stroke="#3A4B79"/>
+  <rect x="153" y="178" width="276" height="197" rx="19" fill="url(#pink)"/>
+  <path d="M153 329c50-69 91-73 128-24 40-56 94-46 148 14v37H153v-27Z" fill="#15224A" fill-opacity=".65"/>
+  <circle cx="363" cy="231" r="25" fill="#FFD17A" fill-opacity=".94"/>
+  <text x="180" y="224" fill="#F5F5FF" font-family="Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="2">KAFE</text>
+  <text x="180" y="283" fill="white" font-family="Arial,sans-serif" font-size="31" font-weight="700">Menu favorit</text>
+  <text x="180" y="322" fill="#E1E6FF" font-family="Arial,sans-serif" font-size="18">Hari ini, lebih spesial.</text>
+  <rect x="180" y="402" width="112" height="9" rx="4.5" fill="#91A9F5"/>
+  <rect x="180" y="428" width="204" height="8" rx="4" fill="#43547D"/>
+  <rect x="180" y="448" width="168" height="8" rx="4" fill="#43547D"/>
+  <rect x="180" y="489" width="112" height="38" rx="12" fill="#2454F5"/>
+  <rect x="462" y="178" width="276" height="378" rx="19" fill="#121F42" stroke="#3A4B79"/>
+  <rect x="462" y="178" width="276" height="197" rx="19" fill="url(#orange)"/>
+  <path d="m462 332 85-70 52 41 42-57 97 78v51H462v-43Z" fill="#6E3659" fill-opacity=".58"/>
+  <text x="489" y="224" fill="#FFF7F2" font-family="Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="2">TOKO</text>
+  <text x="489" y="284" fill="white" font-family="Arial,sans-serif" font-size="31" font-weight="700">Pilihan baru</text>
+  <text x="489" y="322" fill="#FFF0E9" font-family="Arial,sans-serif" font-size="18">Temukan yang kamu suka.</text>
+  <rect x="489" y="402" width="112" height="9" rx="4.5" fill="#F4A986"/>
+  <rect x="489" y="428" width="204" height="8" rx="4" fill="#43547D"/>
+  <rect x="489" y="448" width="168" height="8" rx="4" fill="#43547D"/>
+  <rect x="489" y="489" width="112" height="38" rx="12" fill="#2454F5"/>
+  <rect x="771" y="178" width="276" height="378" rx="19" fill="#121F42" stroke="#3A4B79"/>
+  <rect x="771" y="178" width="276" height="197" rx="19" fill="url(#teal)"/>
+  <circle cx="909" cy="273" r="67" fill="#F1FBFF" fill-opacity=".22"/><path d="M884 274h50m-25-25v50" stroke="white" stroke-width="8" stroke-linecap="round"/>
+  <text x="798" y="224" fill="#EFFFFD" font-family="Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="2">LAYANAN</text>
+  <text x="798" y="414" fill="white" font-family="Arial,sans-serif" font-size="29" font-weight="700">Info untuk Anda</text>
+  <text x="798" y="449" fill="#CFEBFF" font-family="Arial,sans-serif" font-size="18">Jelas, mudah ditemukan.</text>
+  <rect x="798" y="489" width="112" height="9" rx="4.5" fill="#71D9D1"/>
+  <rect x="798" y="512" width="204" height="8" rx="4" fill="#43547D"/>
+  <rect x="798" y="532" width="168" height="8" rx="4" fill="#43547D"/>
+  <rect x="458" y="587" width="284" height="8" rx="4" fill="#8698CB" fill-opacity=".45"/>
+</svg>

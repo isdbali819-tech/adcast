@@ -48,6 +48,13 @@ Status: copy lintas bisnis dan CTA demo interaktif selesai, testing lulus, deplo
 - Pemeriksaan ulang: `npm run test:landing` lulus, `npm test` lulus (11 file / 91 test), dan `npm run build` lulus.
 - Deployment QA live berhasil; halaman utama menampilkan headline dan CTA baru, SVG showcase termuat (4.925 byte; label KAFE/TOKO/LAYANAN terbaca), dan CSS mengembalikan HTTP 200.
 
+## Ilustrasi kategori bisnis — 27 Desember 2026
+
+- Setiap kartu kategori memakai ilustrasi SVG tersendiri yang dibuat inline dan responsif: suasana hotel tropis saat senja, hidangan restoran, etalase retail dengan produk/tas belanja, serta klinik modern.
+- Ilustrasi memiliki label aksesibilitas yang sesuai, menjaga copy kartu tetap kontras dan mudah dibaca.
+- Smoke test memeriksa empat ilustrasi dan stylenya; `npm run test:landing` serta `npm test` lulus (11 file / 91 test).
+- Deployment QA terbaru dicatat setelah upload Worker.
+
 ## Tindak lanjut
 
 - Minta pengguna meninjau preview pada desktop dan HP.

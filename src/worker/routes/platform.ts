@@ -308,13 +308,77 @@ app.get('/activity', async (c) => {
     SELECT a.id,a.tenant_id AS tenantId,t.name AS tenant,a.user_name AS actor,a.action,a.created_at AS createdAt
     FROM audit_logs a JOIN tenants t ON t.id=a.tenant_id
     WHERE a.action IN ('storage.quota_updated','storage.assignment_updated','billing.paid','billing.rejected')
-    ORDER BY a.created_at DESC,a.id LIMIT ? OFFSET ?`).bind(size + 1, page.data * size).all()
+    UNION ALL
+    SELECT id,NULL AS tenantId,'Platform' AS tenant,user_name AS actor,action,created_at AS createdAt
+    FROM platform_audit_logs
+    ORDER BY createdAt DESC,id LIMIT ? OFFSET ?`).bind(size + 1, page.data * size).all()
   return c.json({ items: results.slice(0, size), hasMore: results.length > size })
 })
 
 app.get('/orders', async (c) => {
   await portalUser(c)
   return listPlatformOrders(c, c.req.query('tenant') ?? null)
+})
+
+app.get('/plans', async c => {
+  await portalUser(c)
+  const {results} = await c.env.DB.prepare('SELECT id,label,price,rules_json AS rulesJson,active,updated_at AS updatedAt FROM plan_catalog ORDER BY price').all()
+  return c.json(results)
+})
+app.put('/plans/:id', async c => {
+  const actor = await portalUser(c)
+  const id = c.req.param('id')
+  if (!['pro','business'].includes(id)) throw fail(404,'Paket tidak ditemukan')
+  const body = await readBody(c,z.object({
+    label:z.string().trim().min(2).max(40),price:z.number().int().min(1000).max(100_000_000),active:z.boolean(),
+    rules:z.object({maxDevices:z.number().int().min(1).max(100000),maxBranches:z.number().int().min(1).max(100000),maxUsers:z.number().int().min(1).max(100000),maxMedia:z.number().int().min(1).max(1000000),maxPlaylists:z.number().int().min(1).max(1000000000),maxSchedules:z.number().int().min(1).max(1000000000),maxStorage:z.number().int().min(0).max(100*1024**4),branding:z.boolean(),statsDays:z.number().int().min(1).max(3650)})
+  }))
+  const now=Date.now()
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE plan_catalog SET label=?,price=?,active=?,rules_json=?,updated_at=?,updated_by=? WHERE id=?')
+      .bind(body.label,body.price,body.active?1:0,JSON.stringify(body.rules),now,actor.id,id),
+    c.env.DB.prepare('INSERT INTO platform_audit_logs(id,user_id,user_name,action,detail,created_at) VALUES(?,?,?,\'catalog.plan_updated\',?,?)')
+      .bind(newId(),actor.id,actor.name,JSON.stringify({plan:id,label:body.label,price:body.price,active:body.active}),now),
+  ])
+  return c.json({ok:true})
+})
+app.get('/promos', async c => {
+  await portalUser(c)
+  const {results} = await c.env.DB.prepare('SELECT code,label,discount_type AS discountType,discount_value AS discountValue,starts_at AS startsAt,ends_at AS endsAt,max_uses AS maxUses,uses_count AS usesCount,eligible_plan AS eligiblePlan,active FROM promo_codes ORDER BY created_at DESC LIMIT 200').all()
+  return c.json(results)
+})
+app.post('/promos', async c => {
+  const actor=await portalUser(c)
+  const body=await readBody(c,z.object({code:z.string().trim().regex(/^[A-Za-z0-9_-]{3,24}$/),label:z.string().trim().min(2).max(80),discountType:z.enum(['percent','fixed']),discountValue:z.number().int().min(1).max(100_000_000),startsAt:z.number().int().nullable(),endsAt:z.number().int().nullable(),maxUses:z.number().int().min(1).nullable(),eligiblePlan:z.enum(['pro','business']).nullable()}))
+  if(body.discountType==='percent' && body.discountValue>99) throw fail(400,'Diskon persentase maksimal 99%')
+  if(body.startsAt && body.endsAt && body.endsAt<body.startsAt) throw fail(400,'Tanggal akhir promo harus setelah tanggal mulai')
+  const now=Date.now();const code=body.code.toUpperCase()
+  const [result]=await c.env.DB.batch([
+    c.env.DB.prepare('INSERT OR IGNORE INTO promo_codes(code,label,discount_type,discount_value,starts_at,ends_at,max_uses,eligible_plan,active,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,1,?,?)')
+      .bind(code,body.label,body.discountType,body.discountValue,body.startsAt,body.endsAt,body.maxUses,body.eligiblePlan,now,now),
+    c.env.DB.prepare('INSERT INTO platform_audit_logs(id,user_id,user_name,action,detail,created_at) SELECT ?,?,?,\'catalog.promo_created\',?,? WHERE changes()=1')
+      .bind(newId(),actor.id,actor.name,JSON.stringify({code,label:body.label,discountType:body.discountType,discountValue:body.discountValue}),now),
+  ])
+  if(!result.meta.changes) throw fail(409,'Kode promo sudah digunakan')
+  return c.json({ok:true})
+})
+app.put('/promos/:code', async c => {
+  const actor=await portalUser(c)
+  const active=(await readBody(c,z.object({active:z.boolean()}))).active
+  const now=Date.now()
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE promo_codes SET active=?,updated_at=? WHERE code=?').bind(active?1:0,now,c.req.param('code').toUpperCase()),
+    c.env.DB.prepare('INSERT INTO platform_audit_logs(id,user_id,user_name,action,detail,created_at) SELECT ?,?,?,\'catalog.promo_status\',?,? WHERE changes()=1')
+      .bind(newId(),actor.id,actor.name,JSON.stringify({code:c.req.param('code').toUpperCase(),active}),now),
+  ])
+  return c.json({ok:true})
+})
+app.get('/invoices', async c => {
+  await portalUser(c)
+  const {results}=await c.env.DB.prepare(`SELECT o.id,o.invoice_number AS invoiceNumber,o.plan,o.months,o.price,o.discount_amount AS discountAmount,o.amount,o.promo_code AS promoCode,o.decided_at AS paidAt,t.name AS tenantName,u.email AS ownerEmail
+    FROM orders o JOIN tenants t ON t.id=o.tenant_id LEFT JOIN memberships m ON m.tenant_id=t.id LEFT JOIN roles r ON r.id=m.role_id AND r.is_owner=1 LEFT JOIN users u ON u.id=m.user_id
+    WHERE o.status='paid' GROUP BY o.id ORDER BY o.decided_at DESC LIMIT 200`).all()
+  return c.json(results)
 })
 app.post('/orders/:id/confirm', async (c) => confirmPlatformOrder(c, c.req.param('id'), await portalUser(c)))
 app.post('/orders/:id/reject', async (c) => rejectPlatformOrder(c, c.req.param('id'), await portalUser(c)))

@@ -2,12 +2,13 @@ import { canManageDrive } from '../lib/drive'
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import { DAY, effectivePlan, PLANS, PURGE_AFTER_DAYS, TRIAL_DAYS } from '../../shared/plans'
+import { DAY, effectivePlan, PURGE_AFTER_DAYS, TRIAL_DAYS } from '../../shared/plans'
 import { qrisMerchant } from '../../shared/qris'
 import { ALL_PERMISSIONS, type Permission } from '../../shared/types'
 import { audit, fail, readBody, type AppEnv, type Ctx } from '../env'
 import { fromB64url, hashPassword, newId, newToken, newTotpSecret, verifyPassword, verifyTotp } from '../lib/crypto'
 import { createSession, destroySession, loadSession, requireAuth } from '../session'
+import { tenantPlan } from '../lib/plan'
 import { isPlatformAdmin } from './billing'
 
 const app = new Hono<AppEnv>()
@@ -267,6 +268,7 @@ async function me(c: Ctx) {
   ])
   if (!user || !tenant) throw fail(401, 'Sesi tidak valid')
   const plan = effectivePlan(tenant.plan, tenant.plan_expires_at, Date.now())
+  const currentPlan = await tenantPlan(db, tenant.id)
   const origin = new URL(c.req.url).origin
   const driveEnabled = c.env.DRIVE_HYBRID_ENABLED === '1' && Boolean(
     c.env.DRIVE_CLIENT_ID && c.env.DRIVE_CLIENT_SECRET && c.env.DRIVE_KEY && origin.startsWith('https://') && c.env.DRIVE_ORIGIN === origin,
@@ -293,7 +295,7 @@ async function me(c: Ctx) {
           ? tenant.plan_expires_at + PURGE_AFTER_DAYS * DAY
           : null,
       storageOverride: tenant.limit_bytes,
-      limits: tenant.limit_bytes == null ? PLANS[plan] : { ...PLANS[plan], maxStorage: PLANS[plan].maxStorage + tenant.limit_bytes },
+      limits: currentPlan.rules,
       brandColor: tenant.brand_color,
       logoUrl: tenant.logo_version ? `/media/logo/${tenant.id}?v=${tenant.logo_version}` : null,
       alertThreshold: tenant.alert_threshold,

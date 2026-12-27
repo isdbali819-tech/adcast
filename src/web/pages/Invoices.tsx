@@ -1,0 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../lib/api'
+import { formatDateTime, formatRupiah } from '../lib/format'
+import { Button, Failed, Loading, PageHeader } from '../ui'
+import { PLANS } from '../../shared/plans'
+
+type Invoice={id:string;invoiceNumber:string|null;plan:keyof typeof PLANS;months:number;price:number;discountAmount:number;amount:number;promoCode:string|null;createdAt:number;decidedAt:number|null}
+export default function Invoices(){
+ const q=useQuery({queryKey:['billing-invoices'],queryFn:()=>api<Invoice[]>('GET','/api/billing/invoices')})
+ return <section className="grid gap-4"><div className="flex flex-wrap items-end justify-between gap-3"><PageHeader title="Invoice" lead="Invoice paket yang pembayarannya sudah dikonfirmasi."/><Button onClick={()=>window.print()} disabled={!q.data?.length}>Cetak / simpan PDF</Button></div>{q.isPending?<Loading what="invoice"/>:q.error?<Failed error={q.error} retry={()=>q.refetch()}/>:!q.data.length?<div className="rounded-lg border border-line bg-surface p-4 text-sm text-muted">Invoice akan muncul otomatis setelah pembayaran dikonfirmasi.</div>:<div className="grid gap-4">{q.data.map(i=><article key={i.id} className="rounded-lg border border-line bg-surface p-5"><div className="flex flex-wrap justify-between gap-4 border-b border-line pb-4"><div><p className="text-sm text-muted">CASTORA · INVOICE</p><h2 className="text-xl font-bold">{i.invoiceNumber??'Invoice'}</h2></div><p className="text-right text-sm text-muted">Dibayar<br/><strong className="text-ink">{formatDateTime(i.decidedAt??i.createdAt)}</strong></p></div><dl className="mt-4 grid gap-3 sm:grid-cols-2"><div><dt className="text-sm text-muted">Paket</dt><dd className="font-semibold">{PLANS[i.plan]?.label??i.plan} · {i.months} bulan</dd></div><div><dt className="text-sm text-muted">Kode promo</dt><dd className="font-semibold">{i.promoCode??'—'}</dd></div><div><dt className="text-sm text-muted">Harga paket</dt><dd className="font-semibold">{formatRupiah(i.price)}</dd></div><div><dt className="text-sm text-muted">Diskon</dt><dd className="font-semibold">− {formatRupiah(i.discountAmount)}</dd></div></dl><p className="mt-4 border-t border-line pt-4 text-right text-lg font-bold">Total dibayar: {formatRupiah(i.amount)}</p></article>)}</div>}</section>
+}

@@ -4,7 +4,6 @@ import {
   PAID_PLANS,
   PERIODS,
   PLANS,
-  priceOf,
   TRIAL_DAYS,
   UNLIMITED,
   type Order,
@@ -14,7 +13,7 @@ import {
 } from '../../shared/plans'
 import { api, can, useBilling, useMe, type Billing, type Usage } from '../lib/api'
 import { formatBytes, formatDate, formatDateTime, formatRupiah } from '../lib/format'
-import { Button, cx, Failed, Loading, PageHeader, useAction } from '../ui'
+import { Button, cx, Failed, Input, Loading, PageHeader, useAction } from '../ui'
 
 const count = (n: number) => (n >= UNLIMITED ? 'Tanpa batas' : n.toLocaleString('id-ID'))
 
@@ -42,6 +41,7 @@ export default function Plans() {
   const billing = useBilling()
   const { run, busy } = useAction()
   const [months, setMonths] = useState<number>(PERIODS[0].months)
+  const [promoCode,setPromoCode]=useState('')
 
   if (billing.isPending || me.isPending) return <Loading what="paket" />
   if (billing.error || me.error) return <Failed error={billing.error ?? me.error} retry={() => billing.refetch()} />
@@ -50,8 +50,13 @@ export default function Plans() {
   const mayBuy = can(me.data, 'settings')
   const period = PERIODS.find((p) => p.months === months)!
   const waiting = !!data.open?.claimedAt || data.open?.provider === 'midtrans'
+  const catalog = new Map((data.catalog ?? []).map(item=>[item.id,item]))
+  const rulesFor = (id:Plan):PlanRules => {
+    const item=id==='pro'||id==='business'?catalog.get(id):undefined
+    return item?.active ? {...PLANS[id],...JSON.parse(item.rulesJson),label:item.label,price:item.price} : PLANS[id]
+  }
 
-  const order = (plan: PaidPlan) => run(() => api('POST', '/api/billing/orders', { plan, months }))
+  const order = (plan: PaidPlan) => run(() => api('POST', '/api/billing/orders', { plan, months, promoCode:promoCode.trim()||undefined }))
 
   return (
     <>
@@ -125,7 +130,7 @@ export default function Plans() {
 
           <div className="mt-5 grid gap-4 md:grid-cols-3">
             {(['free', ...PAID_PLANS] as Plan[]).map((id) => {
-              const rules: PlanRules = PLANS[id]
+              const rules: PlanRules = rulesFor(id)
               const paid = PAID_PLANS.find((p) => p === id)
               const current = data.plan === id
               return (
@@ -138,7 +143,7 @@ export default function Plans() {
                     {current && <span className="text-sm font-semibold text-ok">Paket Anda</span>}
                   </div>
                   <p className="mt-2 text-2xl font-bold tabular-nums">
-                    {paid ? formatRupiah(priceOf(paid, period)) : 'Rp 0'}
+                    {paid ? formatRupiah((catalog.get(paid)?.price ?? PLANS[paid].price)*period.pay) : 'Rp 0'}
                     {paid && <span className="text-base font-normal text-muted"> / {period.label}</span>}
                   </p>
                   <p className="min-h-5 text-sm text-muted">
@@ -175,6 +180,7 @@ export default function Plans() {
               )
             })}
           </div>
+          <div className="mt-4 max-w-sm"><Input label="Kode promo (opsional)" value={promoCode} maxLength={24} autoCapitalize="characters" onChange={e=>setPromoCode(e.target.value.toUpperCase())}/><p className="mt-1 text-xs text-muted">Diskon akan dihitung setelah kode promo diverifikasi saat membuat pesanan.</p></div>
           <p className="mt-4 max-w-2xl text-sm text-muted">
             {!mayBuy
               ? 'Hanya pengguna dengan hak mengubah pengaturan usaha yang bisa memesan paket.'
@@ -336,6 +342,7 @@ function History({ orders }: { orders: Order[] }) {
               </p>
               <p className="text-sm text-muted">
                 {formatDateTime(o.createdAt)}
+                {o.invoiceNumber ? ` · Invoice ${o.invoiceNumber}` : ''}
                 {o.status === 'rejected' && o.note ? `. ${o.note}` : ''}
               </p>
             </div>

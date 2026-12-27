@@ -135,4 +135,7 @@ export type Order = {
   expiresAt: number
   claimedAt: number | null
   decidedAt: number | null
+  discountAmount?: number
+  promoCode?: string | null
+  invoiceNumber?: string | null
 }

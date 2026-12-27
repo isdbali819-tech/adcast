@@ -24,6 +24,7 @@ const Stats = lazy(() => import('./pages/Stats'))
 const ScreenStats = lazy(() => import('./pages/ScreenStats'))
 const Plans = lazy(() => import('./pages/Plans'))
 const Payments = lazy(() => import('./pages/Payments'))
+const Invoices = lazy(() => import('./pages/Invoices'))
 const Storage = lazy(() => import('./pages/Storage'))
 
 function LegacyQuotaRedirect() {
@@ -68,6 +69,9 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/admin/aktivitas" element={<PlatformDashboard page="activity" />} />
               <Route path="/admin/penyimpanan" element={<PlatformDashboard page="storage" />} />
               <Route path="/admin/pembayaran" element={<PlatformDashboard page="payments" />} />
+              <Route path="/admin/paket" element={<PlatformDashboard page="plans" />} />
+              <Route path="/admin/promo" element={<PlatformDashboard page="promos" />} />
+              <Route path="/admin/invoice" element={<PlatformDashboard page="invoices" />} />
               <Route path="/masuk" element={<AuthPage mode="login" />} />
               <Route path="/daftar" element={<AuthPage mode="register" />} />
               <Route element={<Shell />}>
@@ -83,6 +87,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="pengaturan" element={<Settings />} />
                 <Route path="paket" element={<Plans />} />
                 <Route path="pembayaran" element={<Payments />} />
+                <Route path="invoice" element={<Invoices />} />
                 <Route path="storage" element={<Storage />} />
                 <Route path="*" element={<NotFound />} />
               </Route>

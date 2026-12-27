@@ -9,7 +9,6 @@ import {
   PAID_PLANS,
   periodOf,
   PLANS,
-  priceOf,
   type Order,
   type PaidPlan,
 } from '../../shared/plans'
@@ -24,6 +23,7 @@ const app = new Hono<AppEnv>()
 app.use(requireAuth)
 
 const ORDER_COLUMNS = `o.id, o.plan, o.months, o.price, o.unique_code AS uniqueCode, o.amount, o.status, o.note, o.provider,
+  o.discount_amount AS discountAmount,o.promo_code AS promoCode,o.invoice_number AS invoiceNumber,
   o.created_at AS createdAt, o.expires_at AS expiresAt, o.claimed_at AS claimedAt, o.decided_at AS decidedAt`
 
 export const isPlatformAdmin = (env: Bindings, email: string) =>
@@ -55,6 +55,7 @@ app.get('/', async (c) => {
       .bind(tenantId)
       .all<Order>(),
   ])
+  const catalog = await db.prepare('SELECT id,label,price,rules_json AS rulesJson,active FROM plan_catalog ORDER BY price').all()
   const payload = c.env.QRIS_PAYLOAD ?? ''
   const open = orders.results.find((o) => o.status === 'pending')
   return c.json({
@@ -64,11 +65,19 @@ app.get('/', async (c) => {
     usage: used,
     open: open ? { ...open, qris: open.provider === 'midtrans' ? null : qrisWithAmount(payload, open.amount) } : null,
     orders: orders.results,
+    catalog: catalog.results,
   })
 })
 
+app.get('/invoices', async c => {
+  const { tenantId } = c.get('auth')
+  const { results } = await c.env.DB.prepare(`SELECT ${ORDER_COLUMNS} FROM orders o WHERE o.tenant_id=? AND o.status='paid'
+    ORDER BY o.decided_at DESC LIMIT 100`).bind(tenantId).all()
+  return c.json(results)
+})
+
 app.post('/orders', requirePerm('settings'), async (c) => {
-  const body = await readBody(c, z.object({ plan: z.enum(PAID_PLANS as [PaidPlan, ...PaidPlan[]]), months: z.number().int() }))
+  const body = await readBody(c, z.object({ plan: z.enum(PAID_PLANS as [PaidPlan, ...PaidPlan[]]), months: z.number().int(), promoCode: z.string().trim().max(40).optional() }))
   const period = periodOf(body.months)
   if (!period) throw fail(400, 'Durasi tidak tersedia')
   const midtrans = Boolean(c.env.MIDTRANS_SANDBOX_SERVER_KEY)
@@ -88,15 +97,27 @@ app.post('/orders', requirePerm('settings'), async (c) => {
     .bind(now, a.tenantId)
     .run()
 
-  const price = priceOf(body.plan, period)
+  const configured = await db.prepare('SELECT price,active FROM plan_catalog WHERE id=?').bind(body.plan).first<{price:number;active:number}>()
+  if (configured?.active === 0) throw fail(400, 'Paket ini sedang tidak tersedia')
+  const price = (configured?.price ?? PLANS[body.plan].price) * period.pay
+  let promoCode: string | null = null
+  let discount = 0
+  if (body.promoCode) {
+    promoCode = body.promoCode.toUpperCase()
+    const promo = await db.prepare('SELECT * FROM promo_codes WHERE code=?').bind(promoCode).first<{active:number;starts_at:number|null;ends_at:number|null;max_uses:number|null;uses_count:number;eligible_plan:string|null;discount_type:string;discount_value:number}>()
+    if (!promo || promo.active !== 1 || (promo.starts_at !== null && promo.starts_at > now) || (promo.ends_at !== null && promo.ends_at < now) || (promo.max_uses !== null && promo.uses_count >= promo.max_uses) || (promo.eligible_plan && promo.eligible_plan !== body.plan)) throw fail(400, 'Kode promo tidak berlaku untuk pesanan ini')
+    discount = promo.discount_type === 'percent' ? Math.floor(price * Math.min(99,promo.discount_value) / 100) : Math.min(price - 1,promo.discount_value)
+  }
+  const finalPrice = Math.max(1, price - discount)
   if (midtrans) {
     const id = newId()
     const res = await db.prepare(`INSERT OR IGNORE INTO orders (id, tenant_id, plan, months, days, price, unique_code, amount, created_by, created_by_name, created_at, expires_at, provider)
       SELECT ?,?,?,?,?,?,0,?,?,?,?,?,'midtrans' WHERE NOT EXISTS
       (SELECT 1 FROM orders WHERE tenant_id=? AND status='pending')`)
-      .bind(id, a.tenantId, body.plan, period.months, period.days, price, price, a.userId, a.userName, now, now + ORDER_TTL, a.tenantId).run()
+      .bind(id, a.tenantId, body.plan, period.months, period.days, price, finalPrice, a.userId, a.userName, now, now + ORDER_TTL, a.tenantId).run()
     if (!res.meta.changes) throw fail(409, 'Masih ada pesanan yang belum selesai')
-    audit(c, 'billing.order_created', { plan: body.plan, months: period.months, amount: price, provider: 'midtrans' })
+    await db.prepare('UPDATE orders SET discount_amount=?,promo_code=? WHERE id=?').bind(discount,promoCode,id).run()
+    audit(c, 'billing.order_created', { plan: body.plan, months: period.months, amount: finalPrice, provider: 'midtrans' })
     return c.json({ id })
   }
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -104,10 +125,10 @@ app.post('/orders', requirePerm('settings'), async (c) => {
     const id = newId()
     const res = await db
       .prepare(
-        `INSERT OR IGNORE INTO orders (id, tenant_id, plan, months, days, price, unique_code, amount, created_by, created_by_name, created_at, expires_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT OR IGNORE INTO orders (id, tenant_id, plan, months, days, price, unique_code, amount, created_by, created_by_name, created_at, expires_at,discount_amount,promo_code)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       )
-      .bind(id, a.tenantId, body.plan, period.months, period.days, price, uniqueCode, price + uniqueCode, a.userId, a.userName, now, now + ORDER_TTL)
+      .bind(id, a.tenantId, body.plan, period.months, period.days, price, uniqueCode, finalPrice + uniqueCode, a.userId, a.userName, now, now + ORDER_TTL,discount,promoCode)
       .run()
     if (res.meta.changes) {
       audit(c, 'billing.order_created', { plan: body.plan, months: period.months, amount: price + uniqueCode })
@@ -159,11 +180,11 @@ export async function listPlatformOrders(c: Ctx, tenantId: string | null = null)
   return c.json(results)
 }
 
-type OrderRow = { tenant_id: string; plan: PaidPlan; months: number; days: number; amount: number; status: string; provider: string }
+type OrderRow = { tenant_id: string; plan: PaidPlan; months: number; days: number; amount: number; status: string; provider: string; promo_code: string|null }
 
 const openOrder = async (db: D1Database, id: string) => {
   const order = await db
-    .prepare('SELECT tenant_id, plan, months, days, amount, status, provider FROM orders WHERE id = ?')
+    .prepare('SELECT tenant_id, plan, months, days, amount, status, provider,promo_code FROM orders WHERE id = ?')
     .bind(id)
     .first<OrderRow>()
   // A transfer can land after the order lapsed, so expired orders stay decidable.
@@ -191,11 +212,13 @@ export async function confirmPlatformOrder(c: Ctx, id: string, actor: BillingAct
 
   const current = { plan: effectivePlan(tenant.plan, tenant.plan_expires_at, now), expiresAt: tenant.plan_expires_at }
   const until = extendedExpiry(current, order, now)
+  const invoiceNumber = `CAST-${new Date(now).toISOString().slice(0,7).replace('-','')}-${id.toUpperCase()}`
   const [marked] = await db.batch([
     db
-      .prepare(`UPDATE orders SET status='paid',decided_at=?,decided_by=? WHERE id=? AND status IN ('pending','expired')
+      .prepare(`UPDATE orders SET status='paid',decided_at=?,decided_by=?,invoice_number=? WHERE id=? AND status IN ('pending','expired')
+        AND (promo_code IS NULL OR EXISTS (SELECT 1 FROM promo_codes p WHERE p.code=orders.promo_code AND p.active=1 AND (p.max_uses IS NULL OR p.uses_count<p.max_uses)))
         AND EXISTS (SELECT 1 FROM tenants WHERE id=? AND plan=? AND plan_expires_at IS ?)`)
-      .bind(now, actor.id, id, order.tenant_id, tenant.plan, tenant.plan_expires_at),
+      .bind(now, actor.id, invoiceNumber, id, order.tenant_id, tenant.plan, tenant.plan_expires_at),
     // Guarded on the row above so a double click can't extend the plan twice.
     db
       .prepare(
@@ -206,6 +229,7 @@ export async function confirmPlatformOrder(c: Ctx, id: string, actor: BillingAct
       orderId: id, plan: order.plan, months: order.months, amount: order.amount,
       before: current, after: { plan: order.plan, expiresAt: until },
     }, now),
+    db.prepare('UPDATE promo_codes SET uses_count=uses_count+1 WHERE code=? AND changes()=1').bind(order.promo_code ?? ''),
   ])
   if (!marked.meta.changes) throw fail(409, 'Pesanan ini sudah diproses')
 

@@ -37,3 +37,11 @@ Tahap 4 menambahkan Perlu Perhatian dan Riwayat Tindakan. Antrean menautkan pemb
 - Tidak perlu migrasi database karena tabel orders sudah menyimpan jumlah bulan dan lama layanan dalam hari.
 - Validasi lokal: 11 file test / 91 test lulus dan `npm run build` lulus.
 - Deployment Worker aplikasi QA `adcast-main-qa` berhasil; deployment ID `95f0aa27-4e3d-4bfd-9d51-0b783363cee8`, version ID `a30367e0-dde0-4d08-b5d7-5ec5cd8c5ac5`. Halaman aplikasi QA dan bundle menu Paket merespons HTTP 200; opsi 1/3/6/12 bulan terverifikasi live. Production tidak disentuh.
+
+## Paket, promo, dan invoice
+
+- Portal Super Admin menyediakan menu Paket & harga untuk mengatur harga bulanan, kuota layar/cabang/pengguna/video/playlist/jadwal, penyimpanan, branding, masa statistik, dan status penjualan paket Pro/Bisnis.
+- Menu Promo membuat kode diskon persentase atau nominal, jadwal berlaku, batas penggunaan, serta pembatasan paket. Kode promo diterapkan pada pesanan tenant, diskon disimpan bersama pesanan, dan penghitungannya bertambah ketika pembayaran dikonfirmasi.
+- Setiap pesanan lunas mendapatkan nomor invoice otomatis. Pengguna dapat melihat dan mencetak invoice dari menu Invoice; Super Admin dapat melihat invoice lintas tenant. Invoice lama diberi nomor saat migrasi.
+- Riwayat tindakan platform mencatat perubahan katalog paket dan status/pembuatan promo.
+- Migrasi `0014_platform_catalog_billing.sql` menambahkan katalog dan promo pada database QA saja. Perubahan harga hanya memengaruhi pembelian baru; status masa aktif tenant yang sudah ada tidak diubah.

@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Building2, CreditCard, HardDrive, LayoutGrid, LogOut, Moon, ScrollText, ShieldCheck, Sun, TriangleAlert, Eye, EyeOff } from 'lucide-react'
+import { ArrowLeft, Building2, CreditCard, HardDrive, LayoutGrid, LogOut, Moon, ScrollText, ShieldCheck, Sun, TriangleAlert, Eye, EyeOff, BadgePercent, Boxes, ReceiptText } from 'lucide-react'
 import { lazy, useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, useNavigate } from 'react-router'
 import { api, ApiError } from '../lib/api'
 import { PlatformActivity, PlatformAttention } from './PlatformOperations'
 import { PlatformStorage } from './PlatformStorage'
 import { PlatformTenant, PlatformTenants } from './PlatformTenants'
+import { PlatformBilling } from './PlatformBilling'
 import { formatBytes } from '../lib/format'
 import { AuthLayout, CastoraLogo } from '../Brand'
 import { Button, Failed, FormError, Input, Loading, PageHeader } from '../ui'
@@ -72,7 +73,7 @@ export function PlatformLogin() {
   </AuthLayout>
 }
 
-export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | 'tenants' | 'tenant' | 'payments' | 'storage' | 'attention' | 'activity' }) {
+export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | 'tenants' | 'tenant' | 'payments' | 'storage' | 'attention' | 'activity' | 'plans' | 'promos' | 'invoices' }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
@@ -129,6 +130,9 @@ export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | '
           { to: '/admin', label: 'Dashboard', Icon: LayoutGrid },
           { to: '/admin/tenant', label: 'Tenant', Icon: Building2 },
           { to: '/admin/pembayaran', label: 'Pembayaran', Icon: CreditCard },
+          { to: '/admin/paket', label: 'Paket & harga', Icon: Boxes },
+          { to: '/admin/promo', label: 'Promo', Icon: BadgePercent },
+          { to: '/admin/invoice', label: 'Invoice', Icon: ReceiptText },
           { to: '/admin/penyimpanan', label: 'Storage Manager', Icon: HardDrive },
           { to: '/admin/perlu-perhatian', label: 'Perlu Perhatian', Icon: TriangleAlert },
           { to: '/admin/aktivitas', label: 'Riwayat Tindakan', Icon: ScrollText },
@@ -151,6 +155,9 @@ export function PlatformDashboard({ page = 'overview' }: { page?: 'overview' | '
       {page === 'tenant' && <PlatformTenant />}
       {page === 'storage' && <PlatformStorage storage={storage} />}
       {page === 'payments' && <PaymentOrders endpoint={path + '/orders'} email={user.email} />}
+      {page === 'plans' && <PlatformBilling page="plans" />}
+      {page === 'promos' && <PlatformBilling page="promos" />}
+      {page === 'invoices' && <PlatformBilling page="invoices" />}
       {page === 'attention' && <PlatformAttention />}
       {page === 'activity' && <PlatformActivity />}
       {page === 'overview' && <>

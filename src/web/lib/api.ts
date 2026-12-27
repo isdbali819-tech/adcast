@@ -152,6 +152,7 @@ export type Billing = {
   usage: Usage
   open: (Order & { qris: string | null }) | null
   orders: Order[]
+  catalog?: { id: 'pro'|'business'; label: string; price: number; rulesJson: string; active: number }[]
 }
 export type AdminOrder = Order & { tenantName: string; createdByName: string | null }
 

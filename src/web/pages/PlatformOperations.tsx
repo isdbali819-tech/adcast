@@ -13,6 +13,9 @@ const actions: Record<string, string> = {
   'storage.assignment_updated': 'Drive terkelola diperbarui',
   'billing.paid': 'Pembayaran dikonfirmasi',
   'billing.rejected': 'Pembayaran ditolak',
+  'catalog.plan_updated': 'Paket dan harga diperbarui',
+  'catalog.promo_created': 'Promo dibuat',
+  'catalog.promo_status': 'Status promo diubah',
 }
 
 function Pagination({ page, setPage, hasMore, busy }: {
@@ -69,7 +72,7 @@ export function PlatformAttention() {
   </section>
 }
 
-type Activity = { id: string; tenantId: string; tenant: string; actor: string; action: string; createdAt: number }
+type Activity = { id: string; tenantId: string|null; tenant: string; actor: string; action: string; createdAt: number }
 
 export function PlatformActivity() {
   const [page, setPage] = useState(0)
@@ -84,7 +87,7 @@ export function PlatformActivity() {
         {query.data.items.length === 0 ? <p className="text-sm text-muted">Belum ada tindakan di halaman ini.</p>
           : <ul className={card + ' divide-y divide-line'}>
             {query.data.items.map(event => <li key={event.id}>
-              <Link className="grid gap-1 py-2 hover:bg-sunken" to={tenantPath(event.tenantId)}>
+              <Link className="grid gap-1 py-2 hover:bg-sunken" to={event.tenantId ? tenantPath(event.tenantId) : '/admin/aktivitas'}>
                 <strong>{actions[event.action]} · {event.tenant}</strong>
                 <span className="text-sm text-muted">{event.actor} · {formatDateTime(event.createdAt)}</span>
               </Link>

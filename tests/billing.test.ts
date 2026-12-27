@@ -39,6 +39,10 @@ describe('plans', () => {
   it('charges ten months for a year', () => {
     const year = PERIODS.find((p) => p.months === 12)!
     expect(priceOf('pro', year)).toBe(PLANS.pro.price * 10)
+    expect(PERIODS.map((period) => period.months)).toEqual([1, 3, 6, 12])
+    expect(PERIODS.map((period) => period.days)).toEqual([30, 90, 180, 365])
+    expect(priceOf('pro', PERIODS.find((period) => period.months === 3)!)).toBe(PLANS.pro.price * 3)
+    expect(priceOf('pro', PERIODS.find((period) => period.months === 6)!)).toBe(PLANS.pro.price * 6)
   })
 
   it('stacks a renewal on the time left', () => {

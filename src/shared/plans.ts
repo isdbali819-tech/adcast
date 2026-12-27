@@ -87,6 +87,8 @@ export const PURGE_AFTER_DAYS = 30
 /** `pay` is how many monthly prices the period costs, so a year is charged as ten months. */
 export const PERIODS = [
   { months: 1, days: 30, pay: 1, label: '1 bulan' },
+  { months: 3, days: 90, pay: 3, label: '3 bulan' },
+  { months: 6, days: 180, pay: 6, label: '6 bulan' },
   { months: 12, days: 365, pay: 10, label: '12 bulan' },
 ] as const
 export type Period = (typeof PERIODS)[number]

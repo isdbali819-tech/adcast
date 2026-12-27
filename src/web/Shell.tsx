@@ -204,7 +204,7 @@ export function Shell() {
 }
 
 function ExpiryBadge({ days }: { days: number }) {
-  const label = days <= 0 ? 'Lewat' : `${days}h`
+  const label = days <= 0 ? 'Lewat' : `${days} hari`
   return <span className="ml-auto rounded-full bg-warn/15 px-2 py-0.5 text-xs font-bold text-warn" aria-label={days <= 0 ? 'Paket sudah berakhir' : `Paket berakhir dalam ${days} hari`}>
     {label}
   </span>

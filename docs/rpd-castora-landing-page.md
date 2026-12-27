@@ -37,7 +37,7 @@ Status: copy lintas bisnis dan CTA demo interaktif selesai, testing lulus, deplo
 ## Deployment QA
 
 - Target: Worker terpisah `castora-landing-qa` dalam akun Cloudflare pengguna; `workers.dev` aktif.
-- Deployment ID: `1cedf2f6-8475-433f-be52-3f8e24e80438`; version ID: `cb20661d-8858-4c55-baeb-a92aa41a10a8`.
+- Deployment ID: `88b873ce-5e82-4b42-8e64-a6d0850d5a07`; version ID: `483636b9-5dd4-4c51-9c73-40106734bf00` (27 Desember 2026).
 - Tidak ada perubahan ke `main`, Worker `adcast-main-qa`, Worker production, database, pembayaran, storage, atau proyek lain.
 
 ## Pembaruan copy dan CTA — 27 Desember 2026
@@ -46,7 +46,7 @@ Status: copy lintas bisnis dan CTA demo interaktif selesai, testing lulus, deplo
 - Hero visual kini menampilkan contoh tayangan untuk kafe, toko, dan layanan, tanpa foto lobi hotel.
 - CTA demo berfungsi langsung melalui WhatsApp dengan teks pembuka “Halo Castora, saya ingin mencoba demo Castora untuk bisnis saya.”
 - Pemeriksaan ulang: `npm run test:landing` lulus, `npm test` lulus (11 file / 91 test), dan `npm run build` lulus.
-- Deployment QA terbaru dan pemeriksaan live dicatat setelah rollout.
+- Deployment QA live berhasil; halaman utama menampilkan headline dan CTA baru, SVG showcase termuat (4.925 byte; label KAFE/TOKO/LAYANAN terbaca), dan CSS mengembalikan HTTP 200.
 
 ## Tindak lanjut
 

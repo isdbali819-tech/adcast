@@ -58,7 +58,9 @@ export default function Plans() {
       <PageHeader
         title="Paket"
         lead={
-          data.plan === 'free'
+          data.plan === 'free' && data.expiresAt && data.expiresAt <= Date.now()
+            ? `Masa aktif paket sebelumnya berakhir ${formatDate(data.expiresAt)}. Pilih paket untuk mengaktifkan kembali fitur berbayar.`
+            : data.plan === 'free'
             ? 'Usaha ini memakai paket Gratis.'
             : data.plan === 'trial' && data.expiresAt
               ? `Masa coba ${TRIAL_DAYS} hari berjalan sampai ${formatDate(data.expiresAt)}, dengan batas setara paket Pro dan upload ${formatBytes(PLANS.trial.maxStorage)}. Setelah itu usaha kembali ke paket Gratis.`
@@ -69,6 +71,16 @@ export default function Plans() {
       />
 
       <div className="grid gap-10">
+        {data.expiresAt !== null && data.expiresAt - Date.now() <= 30 * 86_400_000 && (
+          <section role="status" className="rounded-lg border border-warn/50 bg-surface p-4">
+            <p className="font-semibold">{data.expiresAt <= Date.now() ? 'Masa aktif paket telah berakhir' : 'Jangan sampai masa aktif paket terlewat'}</p>
+            <p className="mt-1 text-sm text-muted">
+              {data.expiresAt <= Date.now()
+                ? `Paket berakhir ${formatDate(data.expiresAt)}. Pilih paket di bawah untuk mengaktifkan kembali fitur berbayar.`
+                : `Masa aktif tersisa ${Math.ceil((data.expiresAt - Date.now()) / 86_400_000)} hari, sampai ${formatDate(data.expiresAt)}. Anda bisa memperpanjang sekarang; sisa masa aktif tetap diperhitungkan.`}
+            </p>
+          </section>
+        )}
         {data.open && <Payment order={data.open} merchant={data.merchant} mayBuy={mayBuy} />}
 
         <section aria-labelledby="pemakaian">
@@ -85,8 +97,7 @@ export default function Plans() {
                 Pilihan paket
               </h2>
               <p className="mt-1 max-w-2xl text-muted">
-                Paket Gratis menayangkan video dari tautan dan YouTube. Paket berbayar menambah upload video, yang juga
-                tersimpan di TV sehingga tetap tayang saat internet putus.
+                Pilih 1, 3, 6, atau 12 bulan. Perpanjangan paket yang sama menambahkan masa aktif dari tanggal berakhir saat ini, jadi Anda bisa membayar lebih awal tanpa kehilangan hari yang tersisa. Paket Gratis menayangkan video dari tautan dan YouTube; paket berbayar juga mendukung upload.
               </p>
             </div>
             <fieldset className="flex rounded-md border border-line bg-surface p-1">

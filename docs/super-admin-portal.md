@@ -27,3 +27,11 @@ Tahap 2 menambahkan halaman Tenant dan Pembayaran pada portal. Detail tenant men
 Tahap 3 menambahkan Storage Manager di `/admin/penyimpanan`. Portal menampilkan volume media per penyedia, status Drive terkelola, kuota yang terakhir dilaporkan Google, dan jumlah tenant yang ditetapkan per akun. Detail tenant menampilkan sumber tayang berdasarkan catatan media dan indikator salinan R2. Penetapan Drive untuk unggahan baru hanya menerima akun terkelola aktif. Perubahan dicatat pada tenant sasaran. Alur sambung dan sambung ulang OAuth masih memakai Storage Manager yang sudah tersedia.
 
 Tahap 4 menambahkan Perlu Perhatian dan Riwayat Tindakan. Antrean menautkan pembayaran tertunda, Drive terkelola yang perlu disambungkan ulang, dan tenant yang mencapai atau melampaui kuota. Riwayat lintas tenant menampilkan waktu dan pelaku untuk perubahan kuota, penetapan Drive, dan keputusan pembayaran. Integrasi dengan rilis aktif serta validasi QA masih diperlukan sebelum transisi akses admin.
+
+## Perpanjangan paket tenant
+
+- Menu Paket memberi tenant pilihan durasi 1, 3, 6, atau 12 bulan. Harga 3 dan 6 bulan mengikuti tarif bulanan; paket 12 bulan tetap memakai harga sepuluh bulan yang sudah berlaku.
+- Perpanjangan paket yang sama menambahkan masa baru dari tanggal berakhir yang sudah ada, sehingga pembayaran lebih awal tidak menghilangkan sisa masa aktif. Pergantian tier tetap memakai perhitungan nilai sisa yang sudah ada.
+- Menu Paket menampilkan pengingat saat masa aktif tersisa maksimal 30 hari. Badge pengingat muncul di menu Paket desktop dan menu Lainnya mobile; setelah masa aktif berakhir, status “Lewat” dan CTA aktivasi tetap terlihat.
+- Ringkasan akun menyimpan tanggal akhir paket terakhir agar tenant dengan paket yang baru kedaluwarsa tetap mendapat pengingat untuk berlangganan kembali.
+- Tidak perlu migrasi database karena tabel orders sudah menyimpan jumlah bulan dan lama layanan dalam hari.

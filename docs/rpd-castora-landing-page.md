@@ -37,7 +37,7 @@ Status: copy lintas bisnis dan CTA demo interaktif selesai, testing lulus, deplo
 ## Deployment QA
 
 - Target: Worker terpisah `castora-landing-qa` dalam akun Cloudflare pengguna; `workers.dev` aktif.
-- Deployment ID: `88b873ce-5e82-4b42-8e64-a6d0850d5a07`; version ID: `483636b9-5dd4-4c51-9c73-40106734bf00` (27 Desember 2026).
+- Deployment ID: `66cc513c-e266-4fdb-9768-3f4e5a710ecf`; version ID: `3e5fa023-c2de-4383-a920-94c77b132eb2` (27 Desember 2026).
 - Tidak ada perubahan ke `main`, Worker `adcast-main-qa`, Worker production, database, pembayaran, storage, atau proyek lain.
 
 ## Pembaruan copy dan CTA — 27 Desember 2026
@@ -53,7 +53,8 @@ Status: copy lintas bisnis dan CTA demo interaktif selesai, testing lulus, deplo
 - Setiap kartu kategori memakai ilustrasi SVG tersendiri yang dibuat inline dan responsif: suasana hotel tropis saat senja, hidangan restoran, etalase retail dengan produk/tas belanja, serta klinik modern.
 - Ilustrasi memiliki label aksesibilitas yang sesuai, menjaga copy kartu tetap kontras dan mudah dibaca.
 - Smoke test memeriksa empat ilustrasi dan stylenya; `npm run test:landing` serta `npm test` lulus (11 file / 91 test).
-- Deployment QA terbaru dicatat setelah upload Worker.
+- Deployment QA live menampilkan keempat ilustrasi yang sesuai kategori. Halaman diverifikasi di browser desktop; SVG inline tidak memerlukan request gambar terpisah.
+- Deployment ID: `66cc513c-e266-4fdb-9768-3f4e5a710ecf`; version ID: `3e5fa023-c2de-4383-a920-94c77b132eb2`.
 
 ## Tindak lanjut
 
